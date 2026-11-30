@@ -1,12 +1,4 @@
-import {
-  describe,
-  it,
-  expect,
-  vi,
-  beforeAll,
-  beforeEach,
-  afterAll,
-} from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import app from "../app";
 import { prisma } from "../config/prisma";
@@ -19,69 +11,67 @@ describe("Bookings API Routes (Integration & Security)", () => {
   let roomTestId: string;
 
   async function ensureTestFixtures() {
-    await prisma.user.upsert({
-      where: { id: user1Uid },
-      update: {},
-      create: {
-        id: user1Uid,
-        firebaseUid: user1Uid,
-        name: "Usuário 1",
-        email: "user1@teste.com",
-      },
-    });
+    await Promise.all([
+      prisma.user.upsert({
+        where: { id: user1Uid },
+        update: {},
+        create: {
+          id: user1Uid,
+          firebaseUid: user1Uid,
+          name: "Usuário 1",
+          email: "user1@teste.com",
+        },
+      }),
+      prisma.user.upsert({
+        where: { id: user2Uid },
+        update: {},
+        create: {
+          id: user2Uid,
+          firebaseUid: user2Uid,
+          name: "Usuário 2",
+          email: "user2@teste.com",
+        },
+      }),
+      (async () => {
+        const existingRoom = roomTestId
+          ? await prisma.room.findUnique({ where: { id: roomTestId } })
+          : null;
 
-    await prisma.user.upsert({
-      where: { id: user2Uid },
-      update: {},
-      create: {
-        id: user2Uid,
-        firebaseUid: user2Uid,
-        name: "Usuário 2",
-        email: "user2@teste.com",
-      },
-    });
-
-    const existingRoom = roomTestId
-      ? await prisma.room.findUnique({ where: { id: roomTestId } })
-      : null;
-
-    if (!existingRoom) {
-      const hotel = await prisma.hotel.create({
-        data: {
-          name: "Hotel Teste Bookings",
-          address: "Rua dos Testes, 100",
-          city: "São Paulo",
-          state: "SP",
-          photos: [
-            "https://images.unsplash.com/photo-1566073771259-6a8506099945",
-          ],
-          amenities: ["Wi-Fi", "Piscina"],
-          rooms: {
-            create: [
-              {
-                title: "Quarto Teste Unitário",
-                pricePerNight: 200,
-                capacity: 2,
-                totalUnits: 1,
+        if (!existingRoom) {
+          const hotel = await prisma.hotel.create({
+            data: {
+              name: "Hotel Teste Bookings",
+              address: "Rua dos Testes, 100",
+              city: "São Paulo",
+              state: "SP",
+              photos: [
+                "https://images.unsplash.com/photo-1566073771259-6a8506099945",
+              ],
+              amenities: ["Wi-Fi", "Piscina"],
+              rooms: {
+                create: [
+                  {
+                    title: "Quarto Teste Unitário",
+                    pricePerNight: 200,
+                    capacity: 2,
+                    totalUnits: 1,
+                  },
+                ],
               },
-            ],
-          },
-        },
-        include: {
-          rooms: true,
-        },
-      });
+            },
+            include: {
+              rooms: true,
+            },
+          });
 
-      hotelTestId = hotel.id;
-      roomTestId = hotel.rooms[0].id;
-    }
+          hotelTestId = hotel.id;
+          roomTestId = hotel.rooms[0].id;
+        }
+      })(),
+    ]);
   }
 
   beforeAll(async () => {
-    await prisma.booking.deleteMany({
-      where: { userId: { in: [user1Uid, user2Uid] } },
-    });
-
     vi.spyOn(firebaseAuth, "verifyIdToken").mockImplementation(
       async (token: string) => {
         if (token === "token-user-1") {
@@ -106,34 +96,34 @@ describe("Bookings API Routes (Integration & Security)", () => {
       },
     );
 
-    await ensureTestFixtures();
-  });
-
-  beforeEach(async () => {
-    await ensureTestFixtures();
+    await Promise.all([
+      prisma.booking.deleteMany({
+        where: { userId: { in: [user1Uid, user2Uid] } },
+      }),
+      ensureTestFixtures(),
+    ]);
   });
 
   afterAll(async () => {
-    await prisma.booking.deleteMany({
-      where: {
-        OR: [
-          ...(roomTestId ? [{ roomId: roomTestId }] : []),
-          { userId: { in: [user1Uid, user2Uid] } },
-        ],
-      },
-    });
-
-    if (roomTestId) {
-      await prisma.room.deleteMany({ where: { id: roomTestId } });
-    }
-
-    if (hotelTestId) {
-      await prisma.hotel.deleteMany({ where: { id: hotelTestId } });
-    }
-
-    await prisma.user.deleteMany({
-      where: { id: { in: [user1Uid, user2Uid] } },
-    });
+    await prisma.$transaction([
+      prisma.booking.deleteMany({
+        where: {
+          OR: [
+            ...(roomTestId ? [{ roomId: roomTestId }] : []),
+            { userId: { in: [user1Uid, user2Uid] } },
+          ],
+        },
+      }),
+      ...(roomTestId
+        ? [prisma.room.deleteMany({ where: { id: roomTestId } })]
+        : []),
+      ...(hotelTestId
+        ? [prisma.hotel.deleteMany({ where: { id: hotelTestId } })]
+        : []),
+      prisma.user.deleteMany({
+        where: { id: { in: [user1Uid, user2Uid] } },
+      }),
+    ]);
   });
 
   // 1. Segurança & Autorização
@@ -231,9 +221,8 @@ describe("Bookings API Routes (Integration & Security)", () => {
     expect(newBookingResponse.body.data.status).toBe("PENDING_PAYMENT");
 
     await prisma.booking.deleteMany({
-      where: { id: newBookingResponse.body.data.id },
+      where: { id: { in: [newBookingResponse.body.data.id, expiredBooking.id] } },
     });
-    await prisma.booking.deleteMany({ where: { id: expiredBooking.id } });
   });
 
   // 3. Cancelamento Manual (> 24h antes do check-in)

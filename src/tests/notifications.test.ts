@@ -23,46 +23,45 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
   const bookingService = new BookingService();
 
   async function ensureTestFixtures() {
-    await prisma.user.upsert({
-      where: { id: guestUid },
-      update: { role: "GUEST" },
-      create: {
-        id: guestUid,
-        firebaseUid: guestUid,
-        name: "Hóspede Notif",
-        email: "guest.notif@teste.com",
-        role: "GUEST",
-      },
-    });
-
-    await prisma.user.upsert({
-      where: { id: adminUid },
-      update: { role: "ADMIN" },
-      create: {
-        id: adminUid,
-        firebaseUid: adminUid,
-        name: "Admin Notif",
-        email: "admin.notif@teste.com",
-        role: "ADMIN",
-      },
-    });
-
-    await prisma.user.upsert({
-      where: { id: otherUserUid },
-      update: { role: "GUEST" },
-      create: {
-        id: otherUserUid,
-        firebaseUid: otherUserUid,
-        name: "Outro Hóspede",
-        email: "other.notif@teste.com",
-        role: "GUEST",
-      },
-    });
-
-    const existingHotel = await prisma.hotel.findFirst({
-      where: { name: "Hotel Notificações Teste" },
-      include: { rooms: true },
-    });
+    const [, , , existingHotel] = await Promise.all([
+      prisma.user.upsert({
+        where: { id: guestUid },
+        update: { role: "GUEST" },
+        create: {
+          id: guestUid,
+          firebaseUid: guestUid,
+          name: "Hóspede Notif",
+          email: "guest.notif@teste.com",
+          role: "GUEST",
+        },
+      }),
+      prisma.user.upsert({
+        where: { id: adminUid },
+        update: { role: "ADMIN" },
+        create: {
+          id: adminUid,
+          firebaseUid: adminUid,
+          name: "Admin Notif",
+          email: "admin.notif@teste.com",
+          role: "ADMIN",
+        },
+      }),
+      prisma.user.upsert({
+        where: { id: otherUserUid },
+        update: { role: "GUEST" },
+        create: {
+          id: otherUserUid,
+          firebaseUid: otherUserUid,
+          name: "Outro Hóspede",
+          email: "other.notif@teste.com",
+          role: "GUEST",
+        },
+      }),
+      prisma.hotel.findFirst({
+        where: { name: "Hotel Notificações Teste" },
+        include: { rooms: true },
+      }),
+    ]);
 
     if (existingHotel && existingHotel.rooms.length > 0) {
       hotelTestId = existingHotel.id;
@@ -137,40 +136,44 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
   });
 
   beforeEach(async () => {
-    await prisma.globalNotificationReceipt.deleteMany({
-      where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
-    });
-    await prisma.notification.deleteMany({
-      where: {
-        OR: [
-          { userId: { in: [guestUid, adminUid, otherUserUid] } },
-          { isGlobal: true, title: { contains: "Teste Broadcast" } },
-        ],
-      },
-    });
-    await prisma.booking.deleteMany({
-      where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
-    });
+    await prisma.$transaction([
+      prisma.globalNotificationReceipt.deleteMany({
+        where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
+      }),
+      prisma.notification.deleteMany({
+        where: {
+          OR: [
+            { userId: { in: [guestUid, adminUid, otherUserUid] } },
+            { isGlobal: true, title: { contains: "Teste Broadcast" } },
+          ],
+        },
+      }),
+      prisma.booking.deleteMany({
+        where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
+      }),
+    ]);
   });
 
   afterAll(async () => {
-    await prisma.globalNotificationReceipt.deleteMany({
-      where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
-    });
-    await prisma.notification.deleteMany({
-      where: {
-        OR: [
-          { userId: { in: [guestUid, adminUid, otherUserUid] } },
-          { isGlobal: true, title: { contains: "Teste Broadcast" } },
-        ],
-      },
-    });
-    await prisma.booking.deleteMany({
-      where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
-    });
-    if (hotelTestId) {
-      await prisma.hotel.delete({ where: { id: hotelTestId } }).catch(() => {});
-    }
+    await prisma.$transaction([
+      prisma.globalNotificationReceipt.deleteMany({
+        where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
+      }),
+      prisma.notification.deleteMany({
+        where: {
+          OR: [
+            { userId: { in: [guestUid, adminUid, otherUserUid] } },
+            { isGlobal: true, title: { contains: "Teste Broadcast" } },
+          ],
+        },
+      }),
+      prisma.booking.deleteMany({
+        where: { userId: { in: [guestUid, adminUid, otherUserUid] } },
+      }),
+      ...(hotelTestId
+        ? [prisma.hotel.deleteMany({ where: { id: hotelTestId } })]
+        : []),
+    ]);
   });
 
   it("GET /api/notifications - deve retornar 401 se o token não for fornecido", async () => {
@@ -237,26 +240,27 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
   });
 
   it("PATCH /api/notifications/:id/read e PATCH /api/notifications/read-all - deve marcar notificações como lidas", async () => {
-    // Cria 2 notificações individuais
-    const n1 = await prisma.notification.create({
-      data: {
-        userId: guestUid,
-        type: "PROMOTION",
-        title: "Promoção Especial 1",
-        message: "Desconto de 20%",
-        isRead: false,
-      },
-    });
-
-    const n2 = await prisma.notification.create({
-      data: {
-        userId: guestUid,
-        type: "PROMOTION",
-        title: "Promoção Especial 2",
-        message: "Desconto de 30%",
-        isRead: false,
-      },
-    });
+    // Cria 2 notificações individuais em paralelo
+    const [n1, n2] = await Promise.all([
+      prisma.notification.create({
+        data: {
+          userId: guestUid,
+          type: "PROMOTION",
+          title: "Promoção Especial 1",
+          message: "Desconto de 20%",
+          isRead: false,
+        },
+      }),
+      prisma.notification.create({
+        data: {
+          userId: guestUid,
+          type: "PROMOTION",
+          title: "Promoção Especial 2",
+          message: "Desconto de 30%",
+          isRead: false,
+        },
+      }),
+    ]);
 
     // Marca a primeira como lida
     const readRes = await request(app)
@@ -288,23 +292,24 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
   });
 
   it("DELETE /api/notifications/:id e DELETE /api/notifications - deve excluir notificações individualmente e em lote", async () => {
-    const n1 = await prisma.notification.create({
-      data: {
-        userId: guestUid,
-        type: "SYSTEM_ANNOUNCEMENT",
-        title: "Aviso 1",
-        message: "Texto 1",
-      },
-    });
-
-    const n2 = await prisma.notification.create({
-      data: {
-        userId: guestUid,
-        type: "SYSTEM_ANNOUNCEMENT",
-        title: "Aviso 2",
-        message: "Texto 2",
-      },
-    });
+    const [n1, n2] = await Promise.all([
+      prisma.notification.create({
+        data: {
+          userId: guestUid,
+          type: "SYSTEM_ANNOUNCEMENT",
+          title: "Aviso 1",
+          message: "Texto 1",
+        },
+      }),
+      prisma.notification.create({
+        data: {
+          userId: guestUid,
+          type: "SYSTEM_ANNOUNCEMENT",
+          title: "Aviso 2",
+          message: "Texto 2",
+        },
+      }),
+    ]);
 
     // Exclui individual
     const deleteRes = await request(app)

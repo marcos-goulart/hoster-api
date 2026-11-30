@@ -16,31 +16,28 @@ const authMiddleware_1 = require("./middlewares/authMiddleware");
 process.env.NODE_ENV = process.env.NODE_ENV || "development";
 const suggestionController = new suggestionController_1.SuggestionController();
 const app = (0, express_1.default)();
-const allowedOrigins = [
-    "http://localhost:5173", // Vite Dev Server
-    "http://localhost:4173", // Vite Preview
-    "http://127.0.0.1:8788", // Wrangler Pages Local
-    "http://localhost:8788", // Wrangler Pages Local
-];
+// Lê URLs de produção da variável de ambiente (ex: "https://hoster.pages.dev,https://www.hoster.com")
+const envAllowedDomains = (process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((url) => url.trim().replace(/\/$/, ""))
+    .filter(Boolean);
 // Middlewares Globais de Segurança
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)({
     origin: (origin, callback) => {
+        // Permite requisições sem Origin (ex: UptimeRobot, curl, server-to-server)
         if (!origin)
             return callback(null, true);
-        const isLocalhost = origin.startsWith("http://localhost") ||
-            origin.startsWith("http://127.0.0.1");
-        if (isLocalhost) {
+        const normalizedOrigin = origin.replace(/\/$/, "");
+        const isLocalhost = normalizedOrigin.startsWith("http://localhost") ||
+            normalizedOrigin.startsWith("http://127.0.0.1");
+        if (isLocalhost || envAllowedDomains.includes(normalizedOrigin)) {
             return callback(null, true);
         }
-        const allowedDomains = ["https://meu-app.pages.dev"];
-        if (allowedDomains.includes(origin)) {
-            return callback(null, true);
-        }
-        return callback(new Error("Bloqueado pelo CORS"));
+        return callback(new Error(`Origem bloqueada pelo CORS: ${origin}`));
     },
     credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
 }));
 app.use(express_1.default.json());
@@ -55,6 +52,7 @@ app.get("/", (req, res) => {
             hotels: "/api/hotels",
             user: "/api/user/* (Protected)",
             bookings: "/api/bookings/* (Protected)",
+            notifications: "/api/notifications/* (Protected)",
             me: "/api/auth/me (Protected)",
         },
     });

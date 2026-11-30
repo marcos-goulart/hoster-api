@@ -40,42 +40,42 @@ describe("Hotels API Routes (Integration)", () => {
   it("GET /api/hotels - não deve incluir hotel 100% ocupado no período de datas pesquisado", async () => {
     const timestamp = Date.now();
 
-    // 1. Cria usuário temporário para a reserva
-    const testUser = await prisma.user.create({
-      data: {
-        firebaseUid: `test-uid-${timestamp}`,
-        name: "Hóspede Teste Ocupação",
-        email: `test-occupancy-${timestamp}@test.com`,
-      },
-    });
-
-    // 2. Cria hotel de teste com quarto de totalUnits = 1
-    const testHotel = await prisma.hotel.create({
-      data: {
-        name: `Hotel Teste Ocupação ${timestamp}`,
-        description: "Hotel para validação de filtro de disponibilidade",
-        address: "Rua Teste, 100",
-        city: "Cidade Teste Ocupacao",
-        state: "TO",
-        ratingScore: 4.8,
-        reviewCount: 5,
-        rooms: {
-          create: [
-            {
-              title: "Quarto Teste Único",
-              pricePerNight: 250,
-              capacity: 2,
-              totalUnits: 1,
-              isAvailable: true,
-              tags: ["Wi-Fi"],
-            },
-          ],
+    // 1. Cria usuário e hotel temporários em paralelo para a reserva
+    const [testUser, testHotel] = await Promise.all([
+      prisma.user.create({
+        data: {
+          firebaseUid: `test-uid-${timestamp}`,
+          name: "Hóspede Teste Ocupação",
+          email: `test-occupancy-${timestamp}@test.com`,
         },
-      },
-      include: {
-        rooms: true,
-      },
-    });
+      }),
+      prisma.hotel.create({
+        data: {
+          name: `Hotel Teste Ocupação ${timestamp}`,
+          description: "Hotel para validação de filtro de disponibilidade",
+          address: "Rua Teste, 100",
+          city: "Cidade Teste Ocupacao",
+          state: "TO",
+          ratingScore: 4.8,
+          reviewCount: 5,
+          rooms: {
+            create: [
+              {
+                title: "Quarto Teste Único",
+                pricePerNight: 250,
+                capacity: 2,
+                totalUnits: 1,
+                isAvailable: true,
+                tags: ["Wi-Fi"],
+              },
+            ],
+          },
+        },
+        include: {
+          rooms: true,
+        },
+      }),
+    ]);
 
     const roomId = testHotel.rooms[0].id;
 
@@ -124,11 +124,13 @@ describe("Hotels API Routes (Integration)", () => {
       );
       expect(isHotelPresentWhenFree).toBe(true);
     } finally {
-      // 6. Limpeza completa dos dados criados no teste
-      await prisma.booking.deleteMany({ where: { id: booking.id } });
-      await prisma.room.deleteMany({ where: { id: roomId } });
-      await prisma.hotel.deleteMany({ where: { id: testHotel.id } });
-      await prisma.user.deleteMany({ where: { id: testUser.id } });
+      // 6. Limpeza completa dos dados criados no teste em uma única transação
+      await prisma.$transaction([
+        prisma.booking.deleteMany({ where: { id: booking.id } }),
+        prisma.room.deleteMany({ where: { id: roomId } }),
+        prisma.hotel.deleteMany({ where: { id: testHotel.id } }),
+        prisma.user.deleteMany({ where: { id: testUser.id } }),
+      ]);
     }
   });
 });

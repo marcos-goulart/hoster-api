@@ -1,5 +1,14 @@
 node_modules
+dist
+
 # Keep environment variables out of version control
 .env
+.env.local
 
 /src/generated/prisma
+
+# AI / IDE Skills
+.agents/
+.claude/*
+.windsurf/
+skills-lock.json

@@ -112,9 +112,11 @@ Quartos com 100% de ocupação no intervalo informado são filtrados antes da en
 - **Escopo Estadual**: A busca expande automaticamente para todo o estado do hotel correspondente.
 - **Fallback Seguro**: Se nenhum registro for encontrado para a localidade, a API devolve os hotéis mais bem avaliados do país para manter o engajamento da UI.
 
-### 4. Gestão de Favoritos e Dúvidas Comunitárias
+### 4. Gestão de Favoritos, Dúvidas Comunitárias e Notificações
 - **Favoritos**: Permite que usuários autenticados salvem e removam acomodações preferidas com unicidade composta `@@unique([userId, hotelId])`.
 - **Perguntas e Respostas**: Hóspedes podem submeter perguntas públicas (`POST /api/hotels/:id/questions`) diretamente aos anfitriões, associadas ao seu perfil Firebase.
+- **Lembrete Idempotente de Pagamento & Expiração (TTL 2h)**: Reservas iniciam em `PENDING_PAYMENT` com validade de 2 horas; o lembrete (`BOOKING_CREATED`) só é disparado sob demanda via `POST /api/bookings/:id/payment-reminder` quando o usuário abandona o checkout sem concluir o pagamento.
+- **Central de Notificações & Broadcast (RBAC)**: Suporte a notificações individuais (`BOOKING_CONFIRMED`, `BOOKING_CANCELLED`, `CHECKIN_REMINDER`, `QUESTION_ANSWERED`) e globais (`POST /api/notifications/broadcast`, restrito a `ADMIN`), com controle de leitura e exclusão por usuário via `GlobalNotificationReceipt`.
 
 ---
 
@@ -305,7 +307,7 @@ O servidor inicializará por padrão em `http://localhost:3001`.
 
 ## 🧪 Suíte de Testes Automatizados
 
-O projeto utiliza **Vitest** e **Supertest** para testes de integração e validação de segurança. A suíte contempla testes end-to-end de rotas, verificação de concorrência anti-overbooking, filtros de disponibilidade e barreiras de autenticação JWT Bearer.
+O projeto utiliza **Vitest** (`vitest.config.mts` com `isolate: false` e pool `pg` singleton para eliminar cold-starts repetidos) e **Supertest** para testes de integração e validação de segurança (**5 arquivos / 24 testes**). No pipeline de CI (`.github/workflows/ci.yml`), os testes rodam contra um container local `postgres:16-alpine`.
 
 ```bash
 # Executar toda a suíte de testes (Modo CI/Run)
@@ -317,7 +319,8 @@ npm run test:watch
 
 ### Cenários Cobertos pelos Testes
 - **Validação de Disponibilidade**: confirma que hotéis 100% ocupados para as datas pesquisadas são excluídos da resposta, e voltam a ser listados quando o período está livre.
-- **Segurança e Proteção de Rotas**: bloqueio imediato (HTTP 401) para chamadas não autenticadas em rotas restritas (`/api/bookings`, `/api/user/favorites`, `/api/hotels/:id/questions`, `/api/auth/me`).
+- **Segurança, Propriedade e RBAC**: bloqueio imediato (HTTP 401/403) para chamadas não autenticadas, acesso a reservas de terceiros (`GET /api/bookings/:id`) e broadcast restrito a `ADMIN`.
+- **Ciclo de Reservas & Notificações**: expiração automática `PENDING_PAYMENT` após 2h, cancelamento com antecedência de 24h e idempotência de `POST /api/bookings/:id/payment-reminder`.
 - **Resiliência e Fallbacks**: resposta HTTP 404 para consultas de acomodações com IDs inexistentes e funcionamento de sugestões de busca.
 
 ---
@@ -332,8 +335,18 @@ npm run test:watch
 | `GET` | `/api/hotels` | Pública | Lista de hotéis com suporte a filtros de cidade, preço, hóspedes, comodidades e datas (`?city=...&checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD`). |
 | `GET` | `/api/hotels/:id` | Pública | Detalhes completos de uma acomodação (quartos, top 3 avaliações e perguntas). |
 | `POST` | `/api/hotels/:id/questions` | 🔒 Bearer JWT | Envia uma dúvida pública sobre o hotel selecionado. |
-| `POST` | `/api/bookings` | 🔒 Bearer JWT | Cria uma reserva com bloqueio atômico contra overbooking. |
+| `POST` | `/api/bookings` | 🔒 Bearer JWT | Cria uma pré-reserva (`PENDING_PAYMENT`) com bloqueio atômico contra overbooking. |
 | `GET` | `/api/bookings/my-bookings` | 🔒 Bearer JWT | Retorna o histórico completo de reservas do usuário autenticado. |
+| `GET` | `/api/bookings/:id` | 🔒 Bearer JWT | Retorna detalhes completos da reserva (validando dono ou `ADMIN`). |
+| `PATCH` | `/api/bookings/:id/confirm` | 🔒 Bearer JWT | Confirma o pagamento da reserva e dispara notificação `BOOKING_CONFIRMED`. |
+| `PATCH` | `/api/bookings/:id/cancel` | 🔒 Bearer JWT | Cancela a reserva (respeitando janela mínima de 24h) e notifica `BOOKING_CANCELLED`. |
+| `POST` | `/api/bookings/:id/payment-reminder` | 🔒 Bearer JWT | Dispara lembrete idempotente `BOOKING_CREATED` se a reserva seguir pendente. |
+| `GET` | `/api/notifications` | 🔒 Bearer JWT | Lista notificações individuais e globais do usuário + contagem de não lidas. |
+| `PATCH` | `/api/notifications/:id/read` | 🔒 Bearer JWT | Marca uma notificação específica como lida. |
+| `PATCH` | `/api/notifications/read-all` | 🔒 Bearer JWT | Marca todas as notificações do usuário como lidas. |
+| `DELETE` | `/api/notifications/:id` | 🔒 Bearer JWT | Exclui/oculta uma notificação individual para o usuário. |
+| `DELETE` | `/api/notifications` | 🔒 Bearer JWT | Limpa todas as notificações do usuário. |
+| `POST` | `/api/notifications/broadcast` | 🔒 `ADMIN` | Dispara notificação global para todos os usuários. |
 | `GET` | `/api/user/favorites` | 🔒 Bearer JWT | Lista todos os hotéis favoritados pelo usuário autenticado. |
 | `POST` | `/api/user/favorites` | 🔒 Bearer JWT | Adiciona um hotel à lista de favoritos (`body: { hotelId }`). |
 | `DELETE` | `/api/user/favorites/:hotelId` | 🔒 Bearer JWT | Remove um hotel da lista de favoritos do usuário. |

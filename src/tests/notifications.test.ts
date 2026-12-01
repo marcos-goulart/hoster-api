@@ -182,8 +182,8 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
     expect(res.body.success).toBe(false);
   });
 
-  it("deve disparar notificações automáticas nos eventos de criação, confirmação e cancelamento de reserva", async () => {
-    // 1. Cria reserva -> BOOKING_CREATED
+  it("deve disparar notificações automáticas nos eventos de lembrete de pagamento, confirmação e cancelamento de reserva", async () => {
+    // 1. Cria reserva (NÃO deve disparar BOOKING_CREATED imediatamente)
     const checkIn = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const checkOut = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -200,17 +200,41 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
       guestPhone: "(11) 99999-0000",
     });
 
-    const notifsAfterCreate = await request(app)
+    const notifsRightAfterCreate = await request(app)
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
 
-    expect(notifsAfterCreate.status).toBe(200);
-    const createdNotif = notifsAfterCreate.body.data.notifications.find(
+    expect(notifsRightAfterCreate.status).toBe(200);
+    expect(
+      notifsRightAfterCreate.body.data.notifications.some(
+        (n: any) => n.type === "BOOKING_CREATED",
+      ),
+    ).toBe(false);
+
+    // 1b. Dispara lembrete de pagamento (idempotente) -> BOOKING_CREATED
+    const reminderRes1 = await request(app)
+      .post(`/api/bookings/${createdBooking.id}/payment-reminder`)
+      .set("Authorization", "Bearer token-guest");
+    expect(reminderRes1.status).toBe(200);
+    expect(reminderRes1.body.data.created).toBe(true);
+
+    // Segunda chamada deve ser idempotente e não duplicar
+    const reminderRes2 = await request(app)
+      .post(`/api/bookings/${createdBooking.id}/payment-reminder`)
+      .set("Authorization", "Bearer token-guest");
+    expect(reminderRes2.status).toBe(200);
+    expect(reminderRes2.body.data.created).toBe(false);
+
+    const notifsAfterReminder = await request(app)
+      .get("/api/notifications")
+      .set("Authorization", "Bearer token-guest");
+
+    const createdNotifs = notifsAfterReminder.body.data.notifications.filter(
       (n: any) => n.type === "BOOKING_CREATED",
     );
-    expect(createdNotif).toBeDefined();
-    expect(createdNotif.actionUrl).toBe(`/pagamento/${createdBooking.id}`);
-    expect(createdNotif.isRead).toBe(false);
+    expect(createdNotifs.length).toBe(1);
+    expect(createdNotifs[0].actionUrl).toBe(`/pagamento/${createdBooking.id}`);
+    expect(createdNotifs[0].isRead).toBe(false);
 
     // 2. Confirma reserva -> BOOKING_CONFIRMED
     await bookingService.confirmBooking(createdBooking.id, guestUid);

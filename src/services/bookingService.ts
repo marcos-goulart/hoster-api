@@ -149,26 +149,139 @@ export class BookingService {
         guests: created.guestsCount,
       };
 
-      // Gatilho de notificação BOOKING_CREATED
-      try {
-        await notificationService.createUserNotification({
-          userId: data.userId,
-          type: "BOOKING_CREATED",
-          title: "Reserva criada com sucesso!",
-          message: `Sua pré-reserva no ${created.room.hotel?.name || "hotel"} foi realizada. Conclua o pagamento em até 2 horas para garantir sua acomodação.`,
-          actionUrl: `/pagamento/${created.id}`,
-          metadata: {
-            bookingId: created.id,
-            hotelName: created.room.hotel?.name,
-            totalPrice: created.totalPrice,
-          },
-        });
-      } catch (err) {
-        console.warn("⚠️ Aviso ao disparar notificação de criação de reserva:", err);
-      }
-
       return result;
     });
+  }
+
+  async getBookingById(bookingId: string, userId: string) {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        room: {
+          include: {
+            hotel: true,
+          },
+        },
+      },
+    });
+
+    if (!booking) {
+      const error = new Error("Reserva não encontrada.");
+      (error as any).statusCode = 404;
+      throw error;
+    }
+
+    if (booking.userId !== userId) {
+      const requester = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { role: true },
+      });
+
+      if (requester?.role !== "ADMIN") {
+        const error = new Error(
+          "Acesso negado. Esta reserva pertence a outro usuário.",
+        );
+        (error as any).statusCode = 403;
+        throw error;
+      }
+    }
+
+    // Sincroniza expiração de 2h caso ainda esteja pendente
+    const isExpired =
+      ["PENDING_PAYMENT", "PENDING"].includes(booking.status) &&
+      Date.now() - booking.createdAt.getTime() > PAYMENT_EXPIRATION_MS;
+
+    if (isExpired) {
+      const updated = await prisma.booking.update({
+        where: { id: booking.id },
+        data: { status: "CANCELLED" },
+        include: {
+          room: {
+            include: {
+              hotel: true,
+            },
+          },
+        },
+      });
+
+      return {
+        ...updated,
+        hotel: updated.room.hotel,
+        guests: updated.guestsCount,
+      };
+    }
+
+    return {
+      ...booking,
+      hotel: booking.room.hotel,
+      guests: booking.guestsCount,
+    };
+  }
+
+  async sendPaymentReminder(bookingId: string, userId: string) {
+    const booking = await prisma.booking.findFirst({
+      where: {
+        id: bookingId,
+        userId,
+      },
+      include: {
+        room: {
+          include: {
+            hotel: true,
+          },
+        },
+      },
+    });
+
+    if (!booking) {
+      const error = new Error("Reserva não encontrada ou não pertence ao usuário.");
+      (error as any).statusCode = 404;
+      throw error;
+    }
+
+    const isPending = ["PENDING_PAYMENT", "PENDING"].includes(booking.status);
+    if (!isPending) {
+      return { created: false, reason: "not_pending" };
+    }
+
+    const isExpired =
+      Date.now() - booking.createdAt.getTime() > PAYMENT_EXPIRATION_MS;
+
+    if (isExpired) {
+      await prisma.booking.update({
+        where: { id: booking.id },
+        data: { status: "CANCELLED" },
+      });
+      return { created: false, reason: "expired" };
+    }
+
+    const actionUrl = `/pagamento/${booking.id}`;
+    const existingReminder = await prisma.notification.findFirst({
+      where: {
+        userId,
+        type: "BOOKING_CREATED",
+        actionUrl,
+      },
+    });
+
+    if (existingReminder) {
+      return { created: false, notification: existingReminder };
+    }
+
+    const notification = await notificationService.createUserNotification({
+      userId,
+      type: "BOOKING_CREATED",
+      title: "Finalize sua reserva!",
+      message: `Sua pré-reserva no ${booking.room.hotel?.name || "hotel"} está aguardando pagamento. Conclua em até 2 horas para garantir sua acomodação.`,
+      actionUrl,
+      metadata: {
+        bookingId: booking.id,
+        hotelName: booking.room.hotel?.name,
+        totalPrice: booking.totalPrice,
+      },
+    });
+
+    return { created: true, notification };
   }
 
   async confirmBooking(bookingId: string, userId: string) {

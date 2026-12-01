@@ -112,9 +112,11 @@ Rooms operating at 100% capacity for the given dates are pruned before deliverin
 - **State-Level Expansion**: Results automatically broaden to the surrounding state.
 - **Safe Fallback**: If no accommodations are registered in the target area, the API delivers the country's top-rated hotels, preserving continuous UI engagement.
 
-### 4. User Favorites & Guest Q&A System
+### 4. User Favorites, Guest Q&A & Notifications
 - **Favorites**: Authenticated users can bookmark and remove accommodations with composite uniqueness enforced by `@@unique([userId, hotelId])`.
 - **Public Questions**: Guests can ask questions about specific accommodations (`POST /api/hotels/:id/questions`), tied directly to their verified Firebase profile.
+- **Idempotent Payment Reminder & 2h TTL**: Bookings start in `PENDING_PAYMENT` with a 2-hour expiration; the `BOOKING_CREATED` reminder is triggered on demand via `POST /api/bookings/:id/payment-reminder` only when the user leaves checkout without paying.
+- **Notification Center & Broadcast (RBAC)**: Supports per-user notifications (`BOOKING_CONFIRMED`, `BOOKING_CANCELLED`, `CHECKIN_REMINDER`, `QUESTION_ANSWERED`) and global broadcasts (`POST /api/notifications/broadcast`, restricted to `ADMIN`), with per-user read/delete receipts via `GlobalNotificationReceipt`.
 
 ---
 
@@ -305,7 +307,7 @@ The server starts by default at `http://localhost:3001`.
 
 ## 🧪 Automated Testing Suite
 
-The project leverages **Vitest** and **Supertest** for end-to-end integration and security testing. The test suite covers route contracts, anti-overbooking concurrency verification, date availability filtering, and Bearer token access barriers.
+The project leverages **Vitest** (`vitest.config.mts` with `isolate: false` and a singleton `pg` pool to avoid repeated cold-starts) and **Supertest** for end-to-end integration and security testing (**5 files / 24 tests**). In GitHub Actions CI (`.github/workflows/ci.yml`), tests run against a local `postgres:16-alpine` service container.
 
 ```bash
 # Run complete test suite (CI Mode)
@@ -317,7 +319,8 @@ npm run test:watch
 
 ### Test Coverage Highlights
 - **Availability Filter Accuracy**: verifies that accommodations operating at 100% capacity for given search dates are excluded from responses, and reappear once the period is free.
-- **Route Security & Access Control**: rejects unauthenticated requests with HTTP 401 across protected routes (`/api/bookings`, `/api/user/favorites`, `/api/hotels/:id/questions`, `/api/auth/me`).
+- **Route Security, Ownership & RBAC**: rejects unauthenticated requests (HTTP 401), cross-user booking reads (`GET /api/bookings/:id` -> HTTP 403), and restricts global broadcasts to `ADMIN`.
+- **Booking Lifecycle & Notifications**: validates 2-hour `PENDING_PAYMENT` auto-expiration, 24-hour cancellation notice enforcement, and idempotency of `POST /api/bookings/:id/payment-reminder`.
 - **Resilience & Fault Handling**: asserts HTTP 404 for non-existent IDs and tests search suggestion lookups.
 
 ---
@@ -332,8 +335,18 @@ npm run test:watch
 | `GET` | `/api/hotels` | Public | List accommodations with city, price, guests, amenities, and date filters (`?city=...&checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD`). |
 | `GET` | `/api/hotels/:id` | Public | Complete accommodation details (rooms, top 3 reviews, guest Q&A). |
 | `POST` | `/api/hotels/:id/questions` | 🔒 Bearer JWT | Submits a public question for the specified hotel. |
-| `POST` | `/api/bookings` | 🔒 Bearer JWT | Creates a booking with atomic anti-overbooking concurrency lock. |
+| `POST` | `/api/bookings` | 🔒 Bearer JWT | Creates a `PENDING_PAYMENT` booking with atomic anti-overbooking lock. |
 | `GET` | `/api/bookings/my-bookings` | 🔒 Bearer JWT | Retrieves reservation history for the authenticated user. |
+| `GET` | `/api/bookings/:id` | 🔒 Bearer JWT | Retrieves full booking details (enforcing owner or `ADMIN` access). |
+| `PATCH` | `/api/bookings/:id/confirm` | 🔒 Bearer JWT | Confirms booking payment and emits `BOOKING_CONFIRMED` notification. |
+| `PATCH` | `/api/bookings/:id/cancel` | 🔒 Bearer JWT | Cancels booking (enforcing 24h notice) and emits `BOOKING_CANCELLED`. |
+| `POST` | `/api/bookings/:id/payment-reminder` | 🔒 Bearer JWT | Emits idempotent `BOOKING_CREATED` reminder if booking is still pending. |
+| `GET` | `/api/notifications` | 🔒 Bearer JWT | Lists user and global notifications plus unread count. |
+| `PATCH` | `/api/notifications/:id/read` | 🔒 Bearer JWT | Marks a single notification as read. |
+| `PATCH` | `/api/notifications/read-all` | 🔒 Bearer JWT | Marks all user notifications as read. |
+| `DELETE` | `/api/notifications/:id` | 🔒 Bearer JWT | Deletes/hides a single notification for the user. |
+| `DELETE` | `/api/notifications` | 🔒 Bearer JWT | Clears all notifications for the user. |
+| `POST` | `/api/notifications/broadcast` | 🔒 `ADMIN` | Broadcasts a global notification to all users. |
 | `GET` | `/api/user/favorites` | 🔒 Bearer JWT | Lists all accommodations bookmarked by the user. |
 | `POST` | `/api/user/favorites` | 🔒 Bearer JWT | Adds an accommodation to favorites (`body: { hotelId }`). |
 | `DELETE` | `/api/user/favorites/:hotelId` | 🔒 Bearer JWT | Removes an accommodation from favorites. |

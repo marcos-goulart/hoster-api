@@ -374,4 +374,48 @@ describe("Bookings API Routes (Integration & Security)", () => {
 
     await prisma.booking.deleteMany({ where: { id: booking.id } });
   });
+
+  // 7. Detalhes da reserva por ID (GET /api/bookings/:id)
+  it("GET /api/bookings/:id - deve retornar detalhes completos para o dono e bloquear outro usuário (403)", async () => {
+    const booking = await prisma.booking.create({
+      data: {
+        userId: user1Uid,
+        roomId: roomTestId,
+        checkIn: new Date("2026-12-20T00:00:00.000Z"),
+        checkOut: new Date("2026-12-23T00:00:00.000Z"),
+        period: "Tarde",
+        nights: 3,
+        guestsCount: 2,
+        roomPricePerNight: 200,
+        totalPrice: 720,
+        status: "PENDING_PAYMENT",
+        guestFullName: "Usuário 1",
+        guestEmail: "user1@teste.com",
+        guestDocument: "111.111.111-11",
+        guestPhone: "(11) 91111-1111",
+      },
+    });
+
+    try {
+      const ownerRes = await request(app)
+        .get(`/api/bookings/${booking.id}`)
+        .set("Authorization", "Bearer token-user-1");
+
+      expect(ownerRes.status).toBe(200);
+      expect(ownerRes.body.success).toBe(true);
+      expect(ownerRes.body.data.id).toBe(booking.id);
+      expect(ownerRes.body.data.hotel.name).toBe("Hotel Teste Bookings");
+      expect(ownerRes.body.data.room.title).toBe("Quarto Teste Unitário");
+      expect(ownerRes.body.data.totalPrice).toBe(720);
+
+      const otherRes = await request(app)
+        .get(`/api/bookings/${booking.id}`)
+        .set("Authorization", "Bearer token-user-2");
+
+      expect(otherRes.status).toBe(403);
+      expect(otherRes.body.success).toBe(false);
+    } finally {
+      await prisma.booking.deleteMany({ where: { id: booking.id } });
+    }
+  });
 });

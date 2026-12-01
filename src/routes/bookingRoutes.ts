@@ -22,5 +22,11 @@ router.patch("/:id/cancel", (req, res) =>
 router.get("/my-bookings", (req, res) =>
   bookingController.listMyBookings(req as AuthenticatedRequest, res),
 );
+router.get("/:id", (req, res) =>
+  bookingController.getById(req as AuthenticatedRequest, res),
+);
+router.post("/:id/payment-reminder", (req, res) =>
+  bookingController.paymentReminder(req as AuthenticatedRequest, res),
+);
 
 export default router;

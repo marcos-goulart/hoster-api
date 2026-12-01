@@ -64,12 +64,48 @@ export class BookingController {
       const bookings = await bookingService.getUserBookings(userId);
       res.status(200).json({ success: true, data: bookings });
     } catch (error) {
-      res
-        .status(500)
-        .json({
-          success: false,
-          error: "Erro ao carregar histórico de viagens",
-        });
+      res.status(500).json({
+        success: false,
+        error: "Erro ao carregar histórico de viagens",
+      });
+    }
+  }
+
+  async getById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const userId = req.user!.uid;
+      const { id } = req.params;
+
+      const booking = await bookingService.getBookingById(String(id), userId);
+      res.status(200).json({ success: true, data: booking });
+    } catch (error: any) {
+      const statusCode = error.statusCode || 400;
+      res.status(statusCode).json({
+        success: false,
+        error: error.message || "Erro ao carregar detalhes da reserva.",
+      });
+    }
+  }
+
+  async paymentReminder(
+    req: AuthenticatedRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const userId = req.user!.uid;
+      const { id } = req.params;
+
+      const result = await bookingService.sendPaymentReminder(
+        String(id),
+        userId,
+      );
+      res.status(200).json({ success: true, data: result });
+    } catch (error: any) {
+      const statusCode = error.statusCode || 400;
+      res.status(statusCode).json({
+        success: false,
+        error: error.message || "Erro ao registrar lembrete de pagamento.",
+      });
     }
   }
 }

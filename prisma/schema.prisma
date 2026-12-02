@@ -70,6 +70,7 @@ model Room {
   hotel    Hotel     @relation(fields: [hotelId], references: [id], onDelete: Cascade)
   bookings Booking[]
 
+  @@index([hotelId])
   @@map("rooms")
 }
 
@@ -99,6 +100,8 @@ model Booking {
   user User @relation(fields: [userId], references: [id])
   room Room @relation(fields: [roomId], references: [id])
 
+  @@index([userId, createdAt])
+  @@index([roomId, status])
   @@map("bookings")
 }
 
@@ -191,6 +194,8 @@ model Notification {
   receipts GlobalNotificationReceipt[]
 
   @@index([userId])
+  @@index([userId, createdAt])
+  @@index([userId, isRead])
   @@index([isGlobal])
   @@index([createdAt])
   @@map("notifications")

@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import compression from "compression";
 import hotelRoutes from "./routes/hotelRoutes";
 import userRoutes from "./routes/userRoutes";
 import bookingRoutes from "./routes/bookingRoutes";
@@ -23,8 +24,9 @@ const envAllowedDomains = (process.env.FRONTEND_URL || "")
   .map((url) => url.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
-// Middlewares Globais de Segurança
+// Middlewares Globais de Segurança e Compressão
 app.use(helmet());
+app.use(compression());
 
 app.use(
   cors({

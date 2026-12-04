@@ -26,13 +26,27 @@ export class HotelService {
   /**
    * Método auxiliar para calcular e anexar o menor preço de quarto (diária)
    * diretamente na propriedade `price` de cada hotel.
+   * Quando `isSummary` é true, reduz o payload da listagem evitando galerias completas.
    */
-  private formatHotelList(hotels: any[]) {
+  private formatHotelList(hotels: any[], isSummary = false) {
     return hotels.map((hotel) => {
       const lowestRoomPrice =
         hotel.rooms && hotel.rooms.length > 0
           ? Math.min(...hotel.rooms.map((r: any) => r.pricePerNight))
           : 0;
+
+      if (isSummary) {
+        const firstPhoto =
+          Array.isArray(hotel.photos) && hotel.photos.length > 0
+            ? [hotel.photos[0]]
+            : [];
+
+        return {
+          ...hotel,
+          photos: firstPhoto,
+          price: lowestRoomPrice,
+        };
+      }
 
       return {
         ...hotel,
@@ -75,39 +89,58 @@ export class HotelService {
   }
 
   /**
-   * Monta o include de quartos, trazendo reservas conflitantes caso datas tenham sido informadas.
-   * Conflito: checkIn < searchCheckOut AND checkOut > searchCheckIn
+   * Monta o select enxuto para listagem de hotéis (GET /api/hotels),
+   * trazendo reservas conflitantes apenas quando datas são informadas.
+   * Evita over-fetching de campos pesados (about, mapEmbedUrl, tags/subtitles).
    */
-  private buildRoomsInclude(searchCheckIn?: Date, searchCheckOut?: Date) {
+  private buildListSelect(searchCheckIn?: Date, searchCheckOut?: Date) {
     return {
-      where: { isAvailable: true },
-      include:
-        searchCheckIn && searchCheckOut
-          ? {
-              bookings: {
-                where: {
-                  OR: [
-                    { status: BookingStatus.CONFIRMED },
-                    {
-                      status: {
-                        in: [
-                          BookingStatus.PENDING_PAYMENT,
-                          BookingStatus.PENDING,
-                        ],
+      id: true,
+      name: true,
+      description: true,
+      address: true,
+      city: true,
+      state: true,
+      ratingScore: true,
+      reviewCount: true,
+      photos: true,
+      amenities: true,
+      rooms: {
+        where: { isAvailable: true },
+        select: {
+          id: true,
+          pricePerNight: true,
+          capacity: true,
+          totalUnits: true,
+          isAvailable: true,
+          ...(searchCheckIn && searchCheckOut
+            ? {
+                bookings: {
+                  where: {
+                    OR: [
+                      { status: BookingStatus.CONFIRMED },
+                      {
+                        status: {
+                          in: [
+                            BookingStatus.PENDING_PAYMENT,
+                            BookingStatus.PENDING,
+                          ],
+                        },
+                        createdAt: {
+                          gte: new Date(Date.now() - 2 * 60 * 60 * 1000),
+                        },
                       },
-                      createdAt: {
-                        gte: new Date(Date.now() - 2 * 60 * 60 * 1000),
-                      },
-                    },
-                  ],
-                  checkIn: { lt: searchCheckOut },
-                  checkOut: { gt: searchCheckIn },
+                    ],
+                    checkIn: { lt: searchCheckOut },
+                    checkOut: { gt: searchCheckIn },
+                  },
+                  select: { id: true },
                 },
-                select: { id: true },
-              },
-            }
-          : undefined,
-      orderBy: { pricePerNight: "asc" as const },
+              }
+            : {}),
+        },
+        orderBy: { pricePerNight: "asc" as const },
+      },
     };
   }
 
@@ -160,7 +193,7 @@ export class HotelService {
       checkIn,
       checkOut,
     );
-    const roomsInclude = this.buildRoomsInclude(searchCheckIn, searchCheckOut);
+    const listSelect = this.buildListSelect(searchCheckIn, searchCheckOut);
 
     // CASO 1: Busca geral (Sem termo de cidade)
     if (!searchTerm) {
@@ -169,9 +202,7 @@ export class HotelService {
 
       const hotels = await prisma.hotel.findMany({
         where: whereClause,
-        include: {
-          rooms: roomsInclude,
-        },
+        select: listSelect,
         orderBy: [{ ratingScore: "desc" }],
       });
 
@@ -182,7 +213,7 @@ export class HotelService {
       );
 
       return {
-        hotels: this.formatHotelList(availableHotels),
+        hotels: this.formatHotelList(availableHotels, true),
         searchScope: "all",
         searchTerm: "",
       };
@@ -214,9 +245,7 @@ export class HotelService {
 
     let hotels = await prisma.hotel.findMany({
       where: whereClause,
-      include: {
-        rooms: roomsInclude,
-      },
+      select: listSelect,
       orderBy: [{ ratingScore: "desc" }],
     });
 
@@ -238,7 +267,7 @@ export class HotelService {
       });
 
       return {
-        hotels: this.formatHotelList(hotels),
+        hotels: this.formatHotelList(hotels, true),
         searchScope: "state_results",
         searchTerm: city || "",
       };
@@ -247,9 +276,7 @@ export class HotelService {
     // PASSO 4: Fallback de segurança se não houver resultados no estado
     hotels = await prisma.hotel.findMany({
       take: 6,
-      include: {
-        rooms: roomsInclude,
-      },
+      select: listSelect,
       orderBy: [{ ratingScore: "desc" }],
     });
 
@@ -260,7 +287,7 @@ export class HotelService {
     );
 
     return {
-      hotels: this.formatHotelList(hotels),
+      hotels: this.formatHotelList(hotels, true),
       searchScope: "fallback",
       searchTerm: city || "",
     };

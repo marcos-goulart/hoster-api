@@ -322,7 +322,7 @@ describe("Bookings API Routes (Integration & Security)", () => {
       .patch(`/api/bookings/${booking.id}/cancel`)
       .set("Authorization", "Bearer token-user-2");
 
-    expect(cancelResponse.status).toBe(400);
+    expect(cancelResponse.status).toBe(404);
     expect(cancelResponse.body.error).toContain("não pertence ao usuário");
 
     await prisma.booking.deleteMany({ where: { id: booking.id } });

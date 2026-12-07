@@ -1,5 +1,12 @@
 import { prisma } from "../config/prisma";
 import { NotificationService } from "./notificationService";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../errors/AppError";
+import { logger } from "../utils/logger";
 
 const notificationService = new NotificationService();
 
@@ -109,7 +116,7 @@ export class BookingService {
       });
 
       if (conflictingCount >= totalUnits) {
-        throw new Error(
+        throw new ConflictError(
           "O quarto selecionado já atingiu a capacidade máxima de reservas para este período.",
         );
       }
@@ -166,9 +173,7 @@ export class BookingService {
     });
 
     if (!booking) {
-      const error = new Error("Reserva não encontrada.");
-      (error as any).statusCode = 404;
-      throw error;
+      throw new NotFoundError("Reserva não encontrada.");
     }
 
     if (booking.userId !== userId) {
@@ -178,11 +183,9 @@ export class BookingService {
       });
 
       if (requester?.role !== "ADMIN") {
-        const error = new Error(
+        throw new ForbiddenError(
           "Acesso negado. Esta reserva pertence a outro usuário.",
         );
-        (error as any).statusCode = 403;
-        throw error;
       }
     }
 
@@ -234,9 +237,7 @@ export class BookingService {
     });
 
     if (!booking) {
-      const error = new Error("Reserva não encontrada ou não pertence ao usuário.");
-      (error as any).statusCode = 404;
-      throw error;
+      throw new NotFoundError("Reserva não encontrada ou não pertence ao usuário.");
     }
 
     const isPending = ["PENDING_PAYMENT", "PENDING"].includes(booking.status);
@@ -300,7 +301,7 @@ export class BookingService {
     });
 
     if (!booking) {
-      throw new Error("Reserva não encontrada ou não pertence ao usuário.");
+      throw new NotFoundError("Reserva não encontrada ou não pertence ao usuário.");
     }
 
     if (booking.status === "CONFIRMED") {
@@ -312,11 +313,13 @@ export class BookingService {
     }
 
     if (booking.status === "CANCELLED") {
-      throw new Error("Não é possível confirmar o pagamento de uma reserva cancelada.");
+      throw new ValidationError(
+        "Não é possível confirmar o pagamento de uma reserva cancelada.",
+      );
     }
 
     if (booking.status === "COMPLETED") {
-      throw new Error("Esta reserva já foi concluída.");
+      throw new ValidationError("Esta reserva já foi concluída.");
     }
 
     // Validação do TTL de 2 horas para PENDING_PAYMENT
@@ -330,7 +333,7 @@ export class BookingService {
         data: { status: "CANCELLED" },
       });
 
-      throw new Error(
+      throw new ValidationError(
         "Prazo de pagamento de 2 horas expirado. A reserva foi cancelada e o quarto liberado.",
       );
     }
@@ -361,7 +364,10 @@ export class BookingService {
         },
       });
     } catch (err) {
-      console.warn("⚠️ Aviso ao disparar notificação de confirmação de reserva:", err);
+      logger.warn(
+        { err, userId, bookingId: updated.id, hotelId: updated.room.hotelId },
+        "Aviso ao disparar notificação de confirmação de reserva",
+      );
     }
 
     return {
@@ -387,15 +393,15 @@ export class BookingService {
     });
 
     if (!booking) {
-      throw new Error("Reserva não encontrada ou não pertence ao usuário.");
+      throw new NotFoundError("Reserva não encontrada ou não pertence ao usuário.");
     }
 
     if (booking.status === "CANCELLED") {
-      throw new Error("Esta reserva já se encontra cancelada.");
+      throw new ValidationError("Esta reserva já se encontra cancelada.");
     }
 
     if (booking.status === "COMPLETED") {
-      throw new Error("Não é possível cancelar uma reserva já concluída.");
+      throw new ValidationError("Não é possível cancelar uma reserva já concluída.");
     }
 
     // Se estiver em PENDING_PAYMENT e já expirou (> 2h), cancela e bloqueia
@@ -409,7 +415,7 @@ export class BookingService {
         data: { status: "CANCELLED" },
       });
 
-      throw new Error(
+      throw new ValidationError(
         "A reserva já expirou por falta de pagamento e foi cancelada.",
       );
     }
@@ -420,7 +426,7 @@ export class BookingService {
     const diffMs = checkInTime - nowTime;
 
     if (diffMs < MIN_CANCELLATION_NOTICE_MS) {
-      throw new Error(
+      throw new ValidationError(
         "Cancelamento não permitido. O cancelamento só é permitido com pelo menos 24 horas de antecedência do check-in.",
       );
     }
@@ -451,7 +457,10 @@ export class BookingService {
         },
       });
     } catch (err) {
-      console.warn("⚠️ Aviso ao disparar notificação de cancelamento de reserva:", err);
+      logger.warn(
+        { err, userId, bookingId: updated.id, hotelId: updated.room.hotelId },
+        "Aviso ao disparar notificação de cancelamento de reserva",
+      );
     }
 
     return {

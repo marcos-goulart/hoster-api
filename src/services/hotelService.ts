@@ -1,5 +1,7 @@
 import { prisma } from "../config/prisma";
 import { NotificationService } from "./notificationService";
+import { NotFoundError } from "../errors/AppError";
+import { logger } from "../utils/logger";
 
 const notificationService = new NotificationService();
 import { BookingStatus } from "@prisma/client";
@@ -394,7 +396,7 @@ export class HotelService {
     });
 
     if (!question) {
-      throw new Error("Dúvida não encontrada.");
+      throw new NotFoundError("Dúvida não encontrada.");
     }
 
     const updated = await prisma.hotelQuestion.update({
@@ -419,7 +421,15 @@ export class HotelService {
         },
       });
     } catch (err) {
-      console.warn("⚠️ Aviso ao disparar notificação de resposta à dúvida:", err);
+      logger.warn(
+        {
+          err,
+          hotelId: question.hotelId,
+          questionId: question.id,
+          userId: question.userId,
+        },
+        "Aviso ao disparar notificação de resposta à dúvida",
+      );
     }
 
     return updated;

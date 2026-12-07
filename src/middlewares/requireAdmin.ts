@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "./authMiddleware";
 import { prisma } from "../config/prisma";
+import { logger } from "../utils/logger";
 
 export async function requireAdmin(
   req: AuthenticatedRequest,
@@ -37,7 +38,7 @@ export async function requireAdmin(
 
     next();
   } catch (error) {
-    console.error("❌ Erro no middleware requireAdmin:", error);
+    logger.error({ err: error, userId: uid }, "Erro no middleware requireAdmin");
     res.status(500).json({
       success: false,
       error: "Erro ao verificar permissões de administrador.",

@@ -1,6 +1,7 @@
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import "dotenv/config";
+import { logger } from "../utils/logger";
 
 const isTestEnv = process.env.NODE_ENV === "test";
 const projectId = process.env.FIREBASE_PROJECT_ID;
@@ -22,8 +23,8 @@ if (!getApps().length) {
       }),
     });
   } else {
-    console.warn(
-      "⚠️ As variáveis de ambiente do Firebase Admin não foram totalmente configuradas.",
+    logger.warn(
+      "As variáveis de ambiente do Firebase Admin não foram totalmente configuradas.",
     );
   }
 }

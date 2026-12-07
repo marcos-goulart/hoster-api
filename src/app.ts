@@ -7,6 +7,9 @@ import userRoutes from "./routes/userRoutes";
 import bookingRoutes from "./routes/bookingRoutes";
 import notificationRoutes from "./routes/notificationRoutes";
 import { errorHandler } from "./middlewares/errorHandler";
+import { requestLogger } from "./middlewares/requestLogger";
+import { prisma } from "./config/prisma";
+import { logger } from "./utils/logger";
 import { SuggestionController } from "./controllers/suggestionController";
 import {
   authMiddleware,
@@ -53,6 +56,7 @@ app.use(
 );
 
 app.use(express.json());
+app.use(requestLogger);
 
 // Rota Raiz & Healthcheck
 app.get("/", (req, res) => {
@@ -71,12 +75,24 @@ app.get("/", (req, res) => {
   });
 });
 
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    status: "ok",
-    message: "Hoster api is running smoothly",
-    timestamp: new Date().toISOString(),
-  });
+app.get("/api/health", async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.status(200).json({
+      status: "ok",
+      message: "Hoster api is running smoothly",
+      database: "connected",
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    logger.error({ err }, "Healthcheck database failure");
+    res.status(503).json({
+      status: "error",
+      message: "Service unavailable",
+      database: "disconnected",
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 // Módulos de Rotas da API
@@ -86,8 +102,8 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/notifications", notificationRoutes);
 
 // Rotas Auxiliares e de Autenticação
-app.get("/api/searchSuggestions", (req, res) =>
-  suggestionController.getSuggestions(req, res),
+app.get("/api/searchSuggestions", (req, res, next) =>
+  suggestionController.getSuggestions(req, res, next),
 );
 
 app.get("/api/auth/me", authMiddleware, (req: AuthenticatedRequest, res) => {

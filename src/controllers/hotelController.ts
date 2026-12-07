@@ -1,30 +1,42 @@
-// src/controllers/hotelController.ts
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { AuthenticatedRequest } from "../middlewares/authMiddleware";
 import { HotelService } from "../services/hotelService";
+import { NotFoundError } from "../errors/AppError";
 
 const hotelService = new HotelService();
 
 export class HotelController {
-  async getHotels(req: Request, res: Response): Promise<void> {
+  async getHotels(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { city, minPrice, maxPrice, guests, amenities, checkIn, checkOut } =
-        req.query;
+        req.query as {
+          city?: string;
+          minPrice?: number;
+          maxPrice?: number;
+          guests?: number;
+          amenities?: string | string[];
+          checkIn?: string;
+          checkOut?: string;
+        };
 
       const parsedAmenities = amenities
         ? Array.isArray(amenities)
-          ? (amenities as string[])
-          : (amenities as string).split(",")
+          ? amenities
+          : amenities.split(",")
         : undefined;
 
       const result = await hotelService.listHotels({
-        city: city as string,
-        minPrice: minPrice ? Number(minPrice) : undefined,
-        maxPrice: maxPrice ? Number(maxPrice) : undefined,
-        guests: guests ? Number(guests) : undefined,
+        city,
+        minPrice,
+        maxPrice,
+        guests,
         amenities: parsedAmenities,
-        checkIn: checkIn as string,
-        checkOut: checkOut as string,
+        checkIn,
+        checkOut,
       });
 
       res.status(200).json({
@@ -35,25 +47,21 @@ export class HotelController {
         data: result.hotels,
       });
     } catch (error) {
-      console.error("❌ Erro ao buscar hotéis:", error);
-      res.status(500).json({
-        success: false,
-        error: "Erro interno ao carregar a lista de hotéis.",
-      });
+      next(error);
     }
   }
 
-  async getHotelById(req: Request, res: Response): Promise<void> {
+  async getHotelById(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const hotel = await hotelService.getHotelById(String(id));
 
       if (!hotel) {
-        res.status(404).json({
-          success: false,
-          error: "Acomodação não encontrada.",
-        });
-        return;
+        throw new NotFoundError("Acomodação não encontrada.");
       }
 
       res.status(200).json({
@@ -61,37 +69,29 @@ export class HotelController {
         data: hotel,
       });
     } catch (error) {
-      console.error("❌ Erro ao buscar detalhes do hotel:", error);
-      res.status(500).json({
-        success: false,
-        error: "Erro interno ao carregar detalhes do hotel.",
-      });
+      next(error);
     }
   }
 
-  async addQuestion(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async addQuestion(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id: hotelId } = req.params;
-      const { question } = req.body;
+      const { question } = req.body as { question: string };
       const userId = req.user!.uid;
       const userName =
         req.user!.name || req.user!.email?.split("@")[0] || "Hóspede";
       const userAvatar = req.user!.picture || null;
-
-      if (!question || typeof question !== "string" || !question.trim()) {
-        res.status(400).json({
-          success: false,
-          error: "A pergunta deve ser informada e não pode estar vazia.",
-        });
-        return;
-      }
 
       const newQuestion = await hotelService.createQuestion({
         hotelId: String(hotelId),
         userId,
         userName,
         userAvatar,
-        question: question.trim(),
+        question,
       });
 
       res.status(201).json({
@@ -99,11 +99,7 @@ export class HotelController {
         data: newQuestion,
       });
     } catch (error) {
-      console.error("❌ Erro ao registrar pergunta:", error);
-      res.status(500).json({
-        success: false,
-        error: "Erro interno ao enviar sua dúvida sobre o hotel",
-      });
+      next(error);
     }
   }
 }

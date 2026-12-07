@@ -1,5 +1,7 @@
 import { prisma } from "../config/prisma";
 import { NotificationType } from "@prisma/client";
+import { ForbiddenError, NotFoundError } from "../errors/AppError";
+import { logger } from "../utils/logger";
 
 export interface CreateUserNotificationInput {
   userId: string;
@@ -177,7 +179,10 @@ export class NotificationService {
     try {
       await this.checkAndGenerateReminders(userId);
     } catch (err) {
-      console.warn("⚠️ Aviso ao verificar lembretes automáticos:", err);
+      logger.warn(
+        { err, userId },
+        "Aviso ao verificar lembretes automáticos",
+      );
     }
 
     // 2. Busca recibos de notificações globais do usuário
@@ -244,7 +249,7 @@ export class NotificationService {
     });
 
     if (!notification) {
-      throw new Error("Notificação não encontrada.");
+      throw new NotFoundError("Notificação não encontrada.");
     }
 
     if (notification.isGlobal) {
@@ -273,7 +278,7 @@ export class NotificationService {
     }
 
     if (notification.userId !== userId) {
-      throw new Error("Acesso não autorizado a esta notificação.");
+      throw new ForbiddenError("Acesso não autorizado a esta notificação.");
     }
 
     return await prisma.notification.update({
@@ -336,7 +341,7 @@ export class NotificationService {
     });
 
     if (!notification) {
-      throw new Error("Notificação não encontrada.");
+      throw new NotFoundError("Notificação não encontrada.");
     }
 
     if (notification.isGlobal) {
@@ -363,7 +368,7 @@ export class NotificationService {
     }
 
     if (notification.userId !== userId) {
-      throw new Error("Acesso não autorizado a esta notificação.");
+      throw new ForbiddenError("Acesso não autorizado a esta notificação.");
     }
 
     await prisma.notification.delete({

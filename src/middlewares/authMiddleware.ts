@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { firebaseAuth } from "../config/firebase";
+import { logger } from "../utils/logger";
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -51,7 +52,10 @@ export async function authMiddleware(
     };
     next();
   } catch (error) {
-    console.error("❌ Erro na validação do token Firebase:", error);
+    logger.error(
+      { err: error, route: req.originalUrl },
+      "Erro na validação do token Firebase",
+    );
     res.status(401).json({
       success: false,
       error: "Acesso não autorizado. Token expirado ou inválido.",

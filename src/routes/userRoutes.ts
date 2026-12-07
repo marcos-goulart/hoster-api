@@ -4,20 +4,31 @@ import {
   authMiddleware,
   AuthenticatedRequest,
 } from "../middlewares/authMiddleware";
+import { validateRequest } from "../middlewares/validateRequest";
+import {
+  addFavoriteSchema,
+  favoriteHotelParamSchema,
+} from "../schemas/userSchema";
 
 const router = Router();
 const userController = new UserController();
 
 router.use(authMiddleware as any);
 
-router.get("/favorites", (req, res) =>
-  userController.getFavorites(req as AuthenticatedRequest, res),
+router.get("/favorites", (req, res, next) =>
+  userController.getFavorites(req as AuthenticatedRequest, res, next),
 );
-router.post("/favorites", (req, res) =>
-  userController.addFavorite(req as AuthenticatedRequest, res),
+router.post(
+  "/favorites",
+  validateRequest({ body: addFavoriteSchema }),
+  (req, res, next) =>
+    userController.addFavorite(req as AuthenticatedRequest, res, next),
 );
-router.delete("/favorites/:hotelId", (req, res) =>
-  userController.removeFavorite(req as AuthenticatedRequest, res),
+router.delete(
+  "/favorites/:hotelId",
+  validateRequest({ params: favoriteHotelParamSchema }),
+  (req, res, next) =>
+    userController.removeFavorite(req as AuthenticatedRequest, res, next),
 );
 
 export default router;

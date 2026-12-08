@@ -81,7 +81,7 @@ describe("Bookings API Routes (Integration & Security)", () => {
             name: "Usuário 1",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         if (token === "token-user-2") {
           return {
@@ -90,7 +90,7 @@ describe("Bookings API Routes (Integration & Security)", () => {
             name: "Usuário 2",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         throw new Error("Token inválido");
       },
@@ -360,17 +360,24 @@ describe("Bookings API Routes (Integration & Security)", () => {
     expect(response.body.success).toBe(true);
     expect(Array.isArray(response.body.data)).toBe(true);
 
-    const found = response.body.data.find((b: any) => b.id === booking.id);
+    const found = (response.body.data as Array<{
+      id: string;
+      status: string;
+      period: string;
+      guests: number;
+      hotel: { name: string; city: string };
+      room: { title: string };
+    }>).find((b) => b.id === booking.id);
     expect(found).toBeDefined();
-    expect(found.id).toBe(booking.id);
-    expect(found.status).toBe("CONFIRMED");
-    expect(found.period).toBe("Manhã");
-    expect(found.guests).toBe(2);
-    expect(found.hotel).toBeDefined();
-    expect(found.hotel.name).toBe("Hotel Teste Bookings");
-    expect(found.hotel.city).toBe("São Paulo");
-    expect(found.room).toBeDefined();
-    expect(found.room.title).toBe("Quarto Teste Unitário");
+    expect(found!.id).toBe(booking.id);
+    expect(found!.status).toBe("CONFIRMED");
+    expect(found!.period).toBe("Manhã");
+    expect(found!.guests).toBe(2);
+    expect(found!.hotel).toBeDefined();
+    expect(found!.hotel.name).toBe("Hotel Teste Bookings");
+    expect(found!.hotel.city).toBe("São Paulo");
+    expect(found!.room).toBeDefined();
+    expect(found!.room.title).toBe("Quarto Teste Unitário");
 
     await prisma.booking.deleteMany({ where: { id: booking.id } });
   });

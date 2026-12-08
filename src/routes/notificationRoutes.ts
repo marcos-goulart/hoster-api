@@ -15,7 +15,7 @@ const router = Router();
 const notificationController = new NotificationController();
 
 // Todas as rotas de notificações exigem autenticação
-router.use(authMiddleware as any);
+router.use(authMiddleware);
 
 router.get("/", (req, res, next) =>
   notificationController.list(req as AuthenticatedRequest, res, next),
@@ -45,7 +45,7 @@ router.delete("/", (req, res, next) =>
 
 router.post(
   "/broadcast",
-  requireAdmin as any,
+  requireAdmin,
   validateRequest({ body: broadcastNotificationSchema }),
   (req, res, next) =>
     notificationController.broadcast(req as AuthenticatedRequest, res, next),

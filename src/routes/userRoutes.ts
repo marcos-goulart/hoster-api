@@ -13,7 +13,7 @@ import {
 const router = Router();
 const userController = new UserController();
 
-router.use(authMiddleware as any);
+router.use(authMiddleware);
 
 router.get("/favorites", (req, res, next) =>
   userController.getFavorites(req as AuthenticatedRequest, res, next),

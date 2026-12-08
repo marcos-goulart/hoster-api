@@ -13,6 +13,13 @@ import { prisma } from "../config/prisma";
 import { firebaseAuth } from "../config/firebase";
 import { BookingService } from "../services/bookingService";
 
+interface NotificationItem {
+  id: string;
+  type: string;
+  actionUrl?: string | null;
+  isRead: boolean;
+}
+
 describe("Notifications API & System (Integration, Events & RBAC)", () => {
   const guestUid = "test-user-notif-guest";
   const adminUid = "test-user-notif-admin";
@@ -108,7 +115,7 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
             name: "Hóspede Notif",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         if (token === "token-admin") {
           return {
@@ -117,7 +124,7 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
             name: "Admin Notif",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         if (token === "token-other") {
           return {
@@ -126,7 +133,7 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
             name: "Outro Hóspede",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         throw new Error("Token inválido");
       },
@@ -206,8 +213,8 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
 
     expect(notifsRightAfterCreate.status).toBe(200);
     expect(
-      notifsRightAfterCreate.body.data.notifications.some(
-        (n: any) => n.type === "BOOKING_CREATED",
+      (notifsRightAfterCreate.body.data.notifications as NotificationItem[]).some(
+        (n) => n.type === "BOOKING_CREATED",
       ),
     ).toBe(false);
 
@@ -229,9 +236,9 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
 
-    const createdNotifs = notifsAfterReminder.body.data.notifications.filter(
-      (n: any) => n.type === "BOOKING_CREATED",
-    );
+    const createdNotifs = (
+      notifsAfterReminder.body.data.notifications as NotificationItem[]
+    ).filter((n) => n.type === "BOOKING_CREATED");
     expect(createdNotifs.length).toBe(1);
     expect(createdNotifs[0].actionUrl).toBe(`/pagamento/${createdBooking.id}`);
     expect(createdNotifs[0].isRead).toBe(false);
@@ -243,11 +250,11 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
 
-    const confirmedNotif = notifsAfterConfirm.body.data.notifications.find(
-      (n: any) => n.type === "BOOKING_CONFIRMED",
-    );
+    const confirmedNotif = (
+      notifsAfterConfirm.body.data.notifications as NotificationItem[]
+    ).find((n) => n.type === "BOOKING_CONFIRMED");
     expect(confirmedNotif).toBeDefined();
-    expect(confirmedNotif.actionUrl).toBe("/minhas-viagens");
+    expect(confirmedNotif!.actionUrl).toBe("/minhas-viagens");
 
     // 3. Cancela reserva -> BOOKING_CANCELLED
     await bookingService.cancelBooking(createdBooking.id, guestUid);
@@ -256,11 +263,11 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
 
-    const cancelledNotif = notifsAfterCancel.body.data.notifications.find(
-      (n: any) => n.type === "BOOKING_CANCELLED",
-    );
+    const cancelledNotif = (
+      notifsAfterCancel.body.data.notifications as NotificationItem[]
+    ).find((n) => n.type === "BOOKING_CANCELLED");
     expect(cancelledNotif).toBeDefined();
-    expect(cancelledNotif.actionUrl).toBe("/minhas-viagens");
+    expect(cancelledNotif!.actionUrl).toBe("/minhas-viagens");
   });
 
   it("PATCH /api/notifications/:id/read e PATCH /api/notifications/read-all - deve marcar notificações como lidas", async () => {
@@ -298,10 +305,11 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
     const listRes1 = await request(app)
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
-    const updatedN1 = listRes1.body.data.notifications.find((n: any) => n.id === n1.id);
-    const updatedN2 = listRes1.body.data.notifications.find((n: any) => n.id === n2.id);
-    expect(updatedN1.isRead).toBe(true);
-    expect(updatedN2.isRead).toBe(false);
+    const list1Notifs = listRes1.body.data.notifications as NotificationItem[];
+    const updatedN1 = list1Notifs.find((n) => n.id === n1.id);
+    const updatedN2 = list1Notifs.find((n) => n.id === n2.id);
+    expect(updatedN1!.isRead).toBe(true);
+    expect(updatedN2!.isRead).toBe(false);
 
     // Marca todas como lidas
     const readAllRes = await request(app)
@@ -344,8 +352,9 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
     const listRes = await request(app)
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
-    expect(listRes.body.data.notifications.some((n: any) => n.id === n1.id)).toBe(false);
-    expect(listRes.body.data.notifications.some((n: any) => n.id === n2.id)).toBe(true);
+    const listNotifs = listRes.body.data.notifications as NotificationItem[];
+    expect(listNotifs.some((n) => n.id === n1.id)).toBe(false);
+    expect(listNotifs.some((n) => n.id === n2.id)).toBe(true);
 
     // Limpa todas
     const deleteAllRes = await request(app)
@@ -390,12 +399,20 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
     const guestList = await request(app)
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
-    expect(guestList.body.data.notifications.some((n: any) => n.id === globalNotifId)).toBe(true);
+    expect(
+      (guestList.body.data.notifications as NotificationItem[]).some(
+        (n) => n.id === globalNotifId,
+      ),
+    ).toBe(true);
 
     const otherList = await request(app)
       .get("/api/notifications")
       .set("Authorization", "Bearer token-other");
-    expect(otherList.body.data.notifications.some((n: any) => n.id === globalNotifId)).toBe(true);
+    expect(
+      (otherList.body.data.notifications as NotificationItem[]).some(
+        (n) => n.id === globalNotifId,
+      ),
+    ).toBe(true);
 
     // 4. Guest exclui a notificação global para si
     const deleteForGuest = await request(app)
@@ -408,7 +425,9 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
       .get("/api/notifications")
       .set("Authorization", "Bearer token-guest");
     expect(
-      guestListAfterDelete.body.data.notifications.some((n: any) => n.id === globalNotifId),
+      (
+        guestListAfterDelete.body.data.notifications as NotificationItem[]
+      ).some((n) => n.id === globalNotifId),
     ).toBe(false);
 
     // OtherUser AINDA VÊ a notificação global normalmente
@@ -416,7 +435,9 @@ describe("Notifications API & System (Integration, Events & RBAC)", () => {
       .get("/api/notifications")
       .set("Authorization", "Bearer token-other");
     expect(
-      otherListAfterGuestDelete.body.data.notifications.some((n: any) => n.id === globalNotifId),
+      (
+        otherListAfterGuestDelete.body.data.notifications as NotificationItem[]
+      ).some((n) => n.id === globalNotifId),
     ).toBe(true);
   });
 });

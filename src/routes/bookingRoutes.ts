@@ -13,7 +13,7 @@ import {
 const router = Router();
 const bookingController = new BookingController();
 
-router.use(authMiddleware as any);
+router.use(authMiddleware);
 
 router.post(
   "/",

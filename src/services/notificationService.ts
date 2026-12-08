@@ -1,5 +1,5 @@
 import { prisma } from "../config/prisma";
-import { NotificationType } from "@prisma/client";
+import { NotificationType, Prisma } from "@prisma/client";
 import { ForbiddenError, NotFoundError } from "../errors/AppError";
 import { logger } from "../utils/logger";
 
@@ -9,7 +9,7 @@ export interface CreateUserNotificationInput {
   title: string;
   message: string;
   actionUrl?: string | null;
-  metadata?: any;
+  metadata?: Prisma.InputJsonValue | null;
 }
 
 export interface BroadcastNotificationInput {
@@ -17,7 +17,7 @@ export interface BroadcastNotificationInput {
   title: string;
   message: string;
   actionUrl?: string | null;
-  metadata?: any;
+  metadata?: Prisma.InputJsonValue | null;
 }
 
 export class NotificationService {
@@ -33,7 +33,7 @@ export class NotificationService {
         title: data.title,
         message: data.message,
         actionUrl: data.actionUrl || null,
-        metadata: data.metadata || null,
+        metadata: data.metadata ?? undefined,
       },
     });
   }
@@ -50,7 +50,7 @@ export class NotificationService {
         title: data.title,
         message: data.message,
         actionUrl: data.actionUrl || null,
-        metadata: data.metadata || null,
+        metadata: data.metadata ?? undefined,
       },
     });
   }
@@ -135,14 +135,6 @@ export class NotificationService {
     });
 
     for (const booking of expiringBookings) {
-      const existingWarning = await prisma.notification.findFirst({
-        where: {
-          userId,
-          type: "BOOKING_CREATED",
-          actionUrl: `/pagamento/${booking.id}`,
-        },
-      });
-
       // Se já criou a notificação de criação mas falta o aviso crítico de menos de 1h
       const existingExpiringAlert = await prisma.notification.findFirst({
         where: {

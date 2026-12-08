@@ -106,9 +106,9 @@ describe("Hotels API Routes (Integration)", () => {
       );
 
       expect(busyResponse.status).toBe(200);
-      const busyHotels = busyResponse.body.data;
+      const busyHotels = busyResponse.body.data as Array<{ id: string }>;
       const isHotelPresentWhenBusy = busyHotels.some(
-        (h: any) => h.id === testHotel.id,
+        (h) => h.id === testHotel.id,
       );
       expect(isHotelPresentWhenBusy).toBe(false);
 
@@ -118,9 +118,9 @@ describe("Hotels API Routes (Integration)", () => {
       );
 
       expect(freeResponse.status).toBe(200);
-      const freeHotels = freeResponse.body.data;
+      const freeHotels = freeResponse.body.data as Array<{ id: string }>;
       const isHotelPresentWhenFree = freeHotels.some(
-        (h: any) => h.id === testHotel.id,
+        (h) => h.id === testHotel.id,
       );
       expect(isHotelPresentWhenFree).toBe(true);
     } finally {

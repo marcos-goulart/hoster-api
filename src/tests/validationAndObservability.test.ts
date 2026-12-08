@@ -21,7 +21,7 @@ describe("Validation, Typed Errors & Health Check", () => {
             name: "Usuário Validação",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         if (token === "token-validation-admin") {
           return {
@@ -30,7 +30,7 @@ describe("Validation, Typed Errors & Health Check", () => {
             name: "Admin Validação",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
-          } as any;
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
         }
         throw new Error("Token inválido");
       },
@@ -120,7 +120,9 @@ describe("Validation, Typed Errors & Health Check", () => {
       expect(response.body.code).toBe("VALIDATION_ERROR");
       expect(Array.isArray(response.body.details)).toBe(true);
 
-      const fields = response.body.details.map((d: any) => d.field);
+      const fields = (
+        response.body.details as Array<{ field: string; message: string }>
+      ).map((d) => d.field);
       expect(fields).toContain("hotelId");
       expect(fields).toContain("checkOut");
       expect(fields).toContain("totalPrice");
@@ -151,7 +153,9 @@ describe("Validation, Typed Errors & Health Check", () => {
       expect(response.status).toBe(400);
       expect(response.body.success).toBe(false);
       expect(response.body.code).toBe("VALIDATION_ERROR");
-      const fields = response.body.details.map((d: any) => d.field);
+      const fields = (
+        response.body.details as Array<{ field: string; message: string }>
+      ).map((d) => d.field);
       expect(fields).toContain("type");
       expect(fields).toContain("title");
       expect(fields).toContain("message");

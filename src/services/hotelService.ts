@@ -1,10 +1,15 @@
+import { BookingStatus, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { NotificationService } from "./notificationService";
 import { NotFoundError } from "../errors/AppError";
 import { logger } from "../utils/logger";
+import {
+  filterHotelsByAvailability,
+  formatHotelList,
+  parseSearchDates,
+} from "../utils/hotelFormatters";
 
 const notificationService = new NotificationService();
-import { BookingStatus } from "@prisma/client";
 
 export interface HotelSearchQuery {
   city?: string;
@@ -26,74 +31,8 @@ export interface CreateQuestionDTO {
 
 export class HotelService {
   /**
-   * Método auxiliar para calcular e anexar o menor preço de quarto (diária)
-   * diretamente na propriedade `price` de cada hotel.
-   * Quando `isSummary` é true, reduz o payload da listagem evitando galerias completas.
-   */
-  private formatHotelList(hotels: any[], isSummary = false) {
-    return hotels.map((hotel) => {
-      const lowestRoomPrice =
-        hotel.rooms && hotel.rooms.length > 0
-          ? Math.min(...hotel.rooms.map((r: any) => r.pricePerNight))
-          : 0;
-
-      if (isSummary) {
-        const firstPhoto =
-          Array.isArray(hotel.photos) && hotel.photos.length > 0
-            ? [hotel.photos[0]]
-            : [];
-
-        return {
-          ...hotel,
-          photos: firstPhoto,
-          price: lowestRoomPrice,
-        };
-      }
-
-      return {
-        ...hotel,
-        price: lowestRoomPrice,
-      };
-    });
-  }
-
-  /**
-   * Faz o parse seguro das datas de check-in e check-out da busca.
-   * Retorna os objetos Date apenas se ambos forem válidos e checkIn < checkOut.
-   */
-  private parseSearchDates(
-    checkIn?: string,
-    checkOut?: string,
-  ): {
-    searchCheckIn?: Date;
-    searchCheckOut?: Date;
-  } {
-    if (!checkIn || !checkOut) return {};
-
-    const checkInStr = String(checkIn).trim();
-    const checkOutStr = String(checkOut).trim();
-
-    if (!checkInStr || !checkOutStr) return {};
-
-    const dIn = checkInStr.includes("T")
-      ? new Date(checkInStr)
-      : new Date(`${checkInStr}T00:00:00.000Z`);
-
-    const dOut = checkOutStr.includes("T")
-      ? new Date(checkOutStr)
-      : new Date(`${checkOutStr}T00:00:00.000Z`);
-
-    if (isNaN(dIn.getTime()) || isNaN(dOut.getTime()) || dIn >= dOut) {
-      return {};
-    }
-
-    return { searchCheckIn: dIn, searchCheckOut: dOut };
-  }
-
-  /**
    * Monta o select enxuto para listagem de hotéis (GET /api/hotels),
    * trazendo reservas conflitantes apenas quando datas são informadas.
-   * Evita over-fetching de campos pesados (about, mapEmbedUrl, tags/subtitles).
    */
   private buildListSelect(searchCheckIn?: Date, searchCheckOut?: Date) {
     return {
@@ -146,52 +85,11 @@ export class HotelService {
     };
   }
 
-  /**
-   * Filtra hotéis para manter apenas aqueles que possuem pelo menos 1 quarto disponível
-   * no período de datas selecionado (conflitos < totalUnits).
-   * Remove a propriedade 'bookings' do retorno para manter os objetos limpos.
-   */
-  private filterHotelsByAvailability(
-    hotels: any[],
-    searchCheckIn?: Date,
-    searchCheckOut?: Date,
-  ) {
-    if (!searchCheckIn || !searchCheckOut) {
-      return hotels;
-    }
-
-    return hotels
-      .map((hotel) => {
-        const availableRooms = (hotel.rooms || []).filter((room: any) => {
-          const conflictingCount = Array.isArray(room.bookings)
-            ? room.bookings.length
-            : 0;
-          const totalUnits =
-            typeof room.totalUnits === "number" && room.totalUnits > 0
-              ? room.totalUnits
-              : 1;
-
-          return conflictingCount < totalUnits;
-        });
-
-        const sanitizedRooms = availableRooms.map((room: any) => {
-          const { bookings, ...rest } = room;
-          return rest;
-        });
-
-        return {
-          ...hotel,
-          rooms: sanitizedRooms,
-        };
-      })
-      .filter((hotel) => hotel.rooms.length > 0);
-  }
-
   async listHotels(filters: HotelSearchQuery) {
     const { city, minPrice, maxPrice, guests, amenities, checkIn, checkOut } =
       filters;
     const searchTerm = city?.trim().toLowerCase() || "";
-    const { searchCheckIn, searchCheckOut } = this.parseSearchDates(
+    const { searchCheckIn, searchCheckOut } = parseSearchDates(
       checkIn,
       checkOut,
     );
@@ -199,7 +97,7 @@ export class HotelService {
 
     // CASO 1: Busca geral (Sem termo de cidade)
     if (!searchTerm) {
-      const whereClause: any = {};
+      const whereClause: Prisma.HotelWhereInput = {};
       this.applyFilters(whereClause, { minPrice, maxPrice, guests, amenities });
 
       const hotels = await prisma.hotel.findMany({
@@ -208,14 +106,14 @@ export class HotelService {
         orderBy: [{ ratingScore: "desc" }],
       });
 
-      const availableHotels = this.filterHotelsByAvailability(
+      const availableHotels = filterHotelsByAvailability(
         hotels,
         searchCheckIn,
         searchCheckOut,
       );
 
       return {
-        hotels: this.formatHotelList(availableHotels, true),
+        hotels: formatHotelList(availableHotels, true),
         searchScope: "all",
         searchTerm: "",
       };
@@ -235,13 +133,9 @@ export class HotelService {
     const targetState = directMatch?.state || null;
 
     // PASSO 2: Puxa os resultados do estado no banco
-    const whereClause: any = {};
-
-    if (targetState) {
-      whereClause.state = { equals: targetState, mode: "insensitive" };
-    } else {
-      whereClause.state = { equals: "RJ", mode: "insensitive" };
-    }
+    const whereClause: Prisma.HotelWhereInput = {
+      state: { equals: targetState || "RJ", mode: "insensitive" },
+    };
 
     this.applyFilters(whereClause, { minPrice, maxPrice, guests, amenities });
 
@@ -251,11 +145,7 @@ export class HotelService {
       orderBy: [{ ratingScore: "desc" }],
     });
 
-    hotels = this.filterHotelsByAvailability(
-      hotels,
-      searchCheckIn,
-      searchCheckOut,
-    );
+    hotels = filterHotelsByAvailability(hotels, searchCheckIn, searchCheckOut);
 
     // PASSO 3: Ordena colocando a cidade pesquisada no topo
     if (hotels.length > 0) {
@@ -269,7 +159,7 @@ export class HotelService {
       });
 
       return {
-        hotels: this.formatHotelList(hotels, true),
+        hotels: formatHotelList(hotels, true),
         searchScope: "state_results",
         searchTerm: city || "",
       };
@@ -282,21 +172,17 @@ export class HotelService {
       orderBy: [{ ratingScore: "desc" }],
     });
 
-    hotels = this.filterHotelsByAvailability(
-      hotels,
-      searchCheckIn,
-      searchCheckOut,
-    );
+    hotels = filterHotelsByAvailability(hotels, searchCheckIn, searchCheckOut);
 
     return {
-      hotels: this.formatHotelList(hotels, true),
+      hotels: formatHotelList(hotels, true),
       searchScope: "fallback",
       searchTerm: city || "",
     };
   }
 
   private applyFilters(
-    whereClause: any,
+    whereClause: Prisma.HotelWhereInput,
     filters: {
       minPrice?: number;
       maxPrice?: number;
@@ -338,8 +224,8 @@ export class HotelService {
       include: {
         rooms: { where: { isAvailable: true } },
         reviews: {
-          take: 3, // Limite de até 3 avaliações na página de detalhes
-          orderBy: [{ rating: "desc" }, { createdAt: "desc" }], // As melhores e mais recentes
+          take: 3,
+          orderBy: [{ rating: "desc" }, { createdAt: "desc" }],
         },
         questions: {
           orderBy: { createdAt: "desc" },
@@ -354,12 +240,11 @@ export class HotelService {
 
     if (!hotel) return null;
 
-    const [formattedHotel] = this.formatHotelList([hotel]);
+    const [formattedHotel] = formatHotelList([hotel]);
     return formattedHotel;
   }
 
   async createQuestion(data: CreateQuestionDTO) {
-    // Atualiza ou cria o usuário mantendo o nome e o avatar sincronizados com o Firebase Auth
     await prisma.user.upsert({
       where: { id: data.userId },
       update: {

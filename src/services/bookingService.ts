@@ -7,6 +7,11 @@ import {
   ValidationError,
 } from "../errors/AppError";
 import { logger } from "../utils/logger";
+import {
+  calculateBookingNightsAndRate,
+  formatBookingDTO,
+  isBookingPaymentExpired,
+} from "../utils/bookingCalculations";
 
 const notificationService = new NotificationService();
 
@@ -43,18 +48,13 @@ export class BookingService {
       },
     });
 
-    // Trata parsing de datas mantendo UTC limpo caso a string seja YYYY-MM-DD
-    const checkInDate = data.checkIn.includes("T")
-      ? new Date(data.checkIn)
-      : new Date(`${data.checkIn}T00:00:00.000Z`);
-
-    const checkOutDate = data.checkOut.includes("T")
-      ? new Date(data.checkOut)
-      : new Date(`${data.checkOut}T00:00:00.000Z`);
-
-    const diffTime = Math.abs(checkOutDate.getTime() - checkInDate.getTime());
-    const nights = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
-    const roomPricePerNight = (data.totalPrice - 120.0) / nights;
+    // Trata parsing de datas e cálculo de diárias/tarifa
+    const { checkInDate, checkOutDate, nights, roomPricePerNight } =
+      calculateBookingNightsAndRate(
+        data.checkIn,
+        data.checkOut,
+        data.totalPrice,
+      );
 
     // 2. Transação isolada para prevenir conflito de datas/overbooking e garantir idempotência
     return await prisma.$transaction(async (tx) => {
@@ -92,11 +92,7 @@ export class BookingService {
       });
 
       if (existingUserBooking) {
-        return {
-          ...existingUserBooking,
-          hotel: existingUserBooking.room.hotel,
-          guests: existingUserBooking.guestsCount,
-        };
+        return formatBookingDTO(existingUserBooking);
       }
 
       // 2.3 Verificação de Conflito de Overbooking considerando totalUnits do quarto
@@ -132,8 +128,7 @@ export class BookingService {
           period: data.period || null,
           nights: nights,
           guestsCount: data.guestsCount || 1,
-          roomPricePerNight:
-            roomPricePerNight > 0 ? roomPricePerNight : data.totalPrice,
+          roomPricePerNight,
           totalPrice: data.totalPrice,
           guestFullName: data.guestName,
           guestEmail: data.userEmail || "",
@@ -150,13 +145,7 @@ export class BookingService {
         },
       });
 
-      const result = {
-        ...created,
-        hotel: created.room.hotel,
-        guests: created.guestsCount,
-      };
-
-      return result;
+      return formatBookingDTO(created);
     });
   }
 
@@ -190,9 +179,11 @@ export class BookingService {
     }
 
     // Sincroniza expiração de 2h caso ainda esteja pendente
-    const isExpired =
-      ["PENDING_PAYMENT", "PENDING"].includes(booking.status) &&
-      Date.now() - booking.createdAt.getTime() > PAYMENT_EXPIRATION_MS;
+    const isExpired = isBookingPaymentExpired(
+      booking.status,
+      booking.createdAt,
+      PAYMENT_EXPIRATION_MS,
+    );
 
     if (isExpired) {
       const updated = await prisma.booking.update({
@@ -207,18 +198,10 @@ export class BookingService {
         },
       });
 
-      return {
-        ...updated,
-        hotel: updated.room.hotel,
-        guests: updated.guestsCount,
-      };
+      return formatBookingDTO(updated);
     }
 
-    return {
-      ...booking,
-      hotel: booking.room.hotel,
-      guests: booking.guestsCount,
-    };
+    return formatBookingDTO(booking);
   }
 
   async sendPaymentReminder(bookingId: string, userId: string) {
@@ -305,11 +288,7 @@ export class BookingService {
     }
 
     if (booking.status === "CONFIRMED") {
-      return {
-        ...booking,
-        hotel: booking.room.hotel,
-        guests: booking.guestsCount,
-      };
+      return formatBookingDTO(booking);
     }
 
     if (booking.status === "CANCELLED") {
@@ -323,9 +302,11 @@ export class BookingService {
     }
 
     // Validação do TTL de 2 horas para PENDING_PAYMENT
-    const isExpired =
-      ["PENDING_PAYMENT", "PENDING"].includes(booking.status) &&
-      Date.now() - booking.createdAt.getTime() > PAYMENT_EXPIRATION_MS;
+    const isExpired = isBookingPaymentExpired(
+      booking.status,
+      booking.createdAt,
+      PAYMENT_EXPIRATION_MS,
+    );
 
     if (isExpired) {
       await prisma.booking.update({
@@ -370,11 +351,7 @@ export class BookingService {
       );
     }
 
-    return {
-      ...updated,
-      hotel: updated.room.hotel,
-      guests: updated.guestsCount,
-    };
+    return formatBookingDTO(updated);
   }
 
   async cancelBooking(bookingId: string, userId: string) {
@@ -405,9 +382,11 @@ export class BookingService {
     }
 
     // Se estiver em PENDING_PAYMENT e já expirou (> 2h), cancela e bloqueia
-    const isExpired =
-      ["PENDING_PAYMENT", "PENDING"].includes(booking.status) &&
-      Date.now() - booking.createdAt.getTime() > PAYMENT_EXPIRATION_MS;
+    const isExpired = isBookingPaymentExpired(
+      booking.status,
+      booking.createdAt,
+      PAYMENT_EXPIRATION_MS,
+    );
 
     if (isExpired) {
       await prisma.booking.update({
@@ -463,11 +442,7 @@ export class BookingService {
       );
     }
 
-    return {
-      ...updated,
-      hotel: updated.room.hotel,
-      guests: updated.guestsCount,
-    };
+    return formatBookingDTO(updated);
   }
 
   async getUserBookings(userId: string) {
@@ -504,10 +479,6 @@ export class BookingService {
       uniqueBookings.push(booking);
     }
 
-    return uniqueBookings.map((booking) => ({
-      ...booking,
-      hotel: booking.room.hotel,
-      guests: booking.guestsCount,
-    }));
+    return uniqueBookings.map((booking) => formatBookingDTO(booking));
   }
 }

@@ -5,14 +5,14 @@ export class UserService {
     return await prisma.user.upsert({
       where: { firebaseUid: uid },
       update: {
-        email: email || "",
+        ...(email ? { email } : {}),
         ...(name && { name }),
       },
       create: {
         id: uid,
         firebaseUid: uid,
         name: name || email?.split("@")[0] || "Hóspede",
-        email: email || "",
+        email: email || `${uid}@guest.com`,
       },
     });
   }

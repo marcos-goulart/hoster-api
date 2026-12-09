@@ -236,6 +236,92 @@ describe("Validation, Typed Errors & Health Check", () => {
         await prisma.booking.deleteMany({ where: { id: createdBookingId } });
       }
     });
+
+    it("PATCH /api/bookings/:id/confirm e cancel - deve retornar 404 para reserva inexistente e 400 para reserva já cancelada", async () => {
+      const missingId = "00000000-0000-0000-0000-000000000000";
+
+      const confirmMissing = await request(app)
+        .patch(`/api/bookings/${missingId}/confirm`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(confirmMissing.status).toBe(404);
+      expect(confirmMissing.body.code).toBe("NOT_FOUND");
+
+      const cancelMissing = await request(app)
+        .patch(`/api/bookings/${missingId}/cancel`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(cancelMissing.status).toBe(404);
+      expect(cancelMissing.body.code).toBe("NOT_FOUND");
+
+      const reminderMissing = await request(app)
+        .post(`/api/bookings/${missingId}/payment-reminder`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(reminderMissing.status).toBe(404);
+      expect(reminderMissing.body.code).toBe("NOT_FOUND");
+
+      const cancelledBooking = await prisma.booking.create({
+        data: {
+          userId: userUid,
+          roomId: roomTestId,
+          checkIn: new Date("2027-03-10T00:00:00.000Z"),
+          checkOut: new Date("2027-03-12T00:00:00.000Z"),
+          nights: 2,
+          guestsCount: 1,
+          roomPricePerNight: 300,
+          totalPrice: 720,
+          status: "CANCELLED",
+          guestFullName: "Usuário Validação",
+          guestEmail: "validation-user@teste.com",
+          guestDocument: "111.111.111-11",
+          guestPhone: "(11) 99999-9999",
+        },
+      });
+
+      const confirmCancelled = await request(app)
+        .patch(`/api/bookings/${cancelledBooking.id}/confirm`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(confirmCancelled.status).toBe(400);
+      expect(confirmCancelled.body.code).toBe("VALIDATION_ERROR");
+
+      const cancelCancelled = await request(app)
+        .patch(`/api/bookings/${cancelledBooking.id}/cancel`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(cancelCancelled.status).toBe(400);
+      expect(cancelCancelled.body.code).toBe("VALIDATION_ERROR");
+
+      await prisma.booking.deleteMany({ where: { id: cancelledBooking.id } });
+    });
+
+    it("PATCH /api/notifications/:id/read e DELETE /api/notifications/:id - deve retornar 404 e 403", async () => {
+      const missingNotif = await request(app)
+        .patch("/api/notifications/00000000-0000-0000-0000-000000000000/read")
+        .set("Authorization", "Bearer token-validation-user");
+      expect(missingNotif.status).toBe(404);
+      expect(missingNotif.body.code).toBe("NOT_FOUND");
+
+      const adminNotif = await prisma.notification.create({
+        data: {
+          userId: adminUid,
+          isGlobal: false,
+          type: "SYSTEM_ANNOUNCEMENT",
+          title: "Privada Admin",
+          message: "Somente admin",
+        },
+      });
+
+      const forbiddenRead = await request(app)
+        .patch(`/api/notifications/${adminNotif.id}/read`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(forbiddenRead.status).toBe(403);
+      expect(forbiddenRead.body.code).toBe("FORBIDDEN");
+
+      const forbiddenDelete = await request(app)
+        .delete(`/api/notifications/${adminNotif.id}`)
+        .set("Authorization", "Bearer token-validation-user");
+      expect(forbiddenDelete.status).toBe(403);
+      expect(forbiddenDelete.body.code).toBe("FORBIDDEN");
+
+      await prisma.notification.deleteMany({ where: { id: adminNotif.id } });
+    });
   });
 
   describe("Health Check (GET /api/health)", () => {

@@ -34,9 +34,9 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">5.55% </span>
+                <span class="strong">83.33% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>1/18</span>
+                <span class='fraction'>15/18</span>
             </div>
         
             
@@ -48,16 +48,16 @@
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">100% </span>
                 <span class="quiet">Functions</span>
-                <span class='fraction'>0/3</span>
+                <span class='fraction'>3/3</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">5.55% </span>
+                <span class="strong">83.33% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>1/18</span>
+                <span class='fraction'>15/18</span>
             </div>
         
             
@@ -72,7 +72,7 @@
             </div>
         </template>
     </div>
-    <div class='status-line low'></div>
+    <div class='status-line high'></div>
     <pre><table class="coverage">
 <tr><td class="line-count quiet"><a name='L1'></a><a href='#L1'>1</a>
 <a name='L2'></a><a href='#L2'>2</a>
@@ -139,10 +139,10 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -153,11 +153,11 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -168,11 +168,11 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -187,45 +187,45 @@ import { UserService } from "../services/userService";
 const userService = new UserService();
 &nbsp;
 export class UserController {
-<span class="fstat-no" title="function not covered" >  async g</span>etFavorites(
+  async getFavorites(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise&lt;void&gt; {
-<span class="cstat-no" title="statement not covered" >    try {</span>
-      const userId = <span class="cstat-no" title="statement not covered" >req.user!.uid;</span>
-      const favorites = <span class="cstat-no" title="statement not covered" >await userService.getFavorites(userId);</span>
-<span class="cstat-no" title="statement not covered" >      res.status(200).json({ success: true, data: favorites });</span>
+    try {
+      const userId = req.user!.uid;
+      const favorites = await userService.getFavorites(userId);
+      res.status(200).json({ success: true, data: favorites });
     } catch (error) {
 <span class="cstat-no" title="statement not covered" >      next(error);</span>
     }
   }
 &nbsp;
-<span class="fstat-no" title="function not covered" >  async a</span>ddFavorite(
+  async addFavorite(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise&lt;void&gt; {
-<span class="cstat-no" title="statement not covered" >    try {</span>
-      const userId = <span class="cstat-no" title="statement not covered" >req.user!.uid;</span>
-      const { hotelId } = <span class="cstat-no" title="statement not covered" >req.body;</span>
-      const favorite = <span class="cstat-no" title="statement not covered" >await userService.addFavorite(userId, hotelId);</span>
-<span class="cstat-no" title="statement not covered" >      res.status(201).json({ success: true, data: favorite });</span>
+    try {
+      const userId = req.user!.uid;
+      const { hotelId } = req.body;
+      const favorite = await userService.addFavorite(userId, hotelId);
+      res.status(201).json({ success: true, data: favorite });
     } catch (error) {
 <span class="cstat-no" title="statement not covered" >      next(error);</span>
     }
   }
 &nbsp;
-<span class="fstat-no" title="function not covered" >  async r</span>emoveFavorite(
+  async removeFavorite(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise&lt;void&gt; {
-<span class="cstat-no" title="statement not covered" >    try {</span>
-      const userId = <span class="cstat-no" title="statement not covered" >req.user!.uid;</span>
-      const { hotelId } = <span class="cstat-no" title="statement not covered" >req.params;</span>
-<span class="cstat-no" title="statement not covered" >      await userService.removeFavorite(userId, String(hotelId));</span>
-<span class="cstat-no" title="statement not covered" >      res</span>
+    try {
+      const userId = req.user!.uid;
+      const { hotelId } = req.params;
+      await userService.removeFavorite(userId, String(hotelId));
+      res
         .status(200)
         .json({ success: true, message: "Favorito removido com sucesso" });
     } catch (error) {
@@ -240,7 +240,7 @@ export class UserController {
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://vitest.dev/" target="_blank" rel="noopener noreferrer">Vitest</a>
-                at 2026-12-08T21:31:08.304Z
+                at 2026-12-09T05:05:38.687Z
             </div>
         <script src="../../prettify.js"></script>
         <script>

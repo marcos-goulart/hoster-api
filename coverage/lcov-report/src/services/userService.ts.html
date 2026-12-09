@@ -34,30 +34,30 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">100% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>0/10</span>
+                <span class='fraction'>10/10</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">76.92% </span>
                 <span class="quiet">Branches</span>
-                <span class='fraction'>0/13</span>
+                <span class='fraction'>10/13</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">100% </span>
                 <span class="quiet">Functions</span>
-                <span class='fraction'>0/6</span>
+                <span class='fraction'>6/6</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">100% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>0/10</span>
+                <span class='fraction'>10/10</span>
             </div>
         
             
@@ -72,7 +72,7 @@
             </div>
         </template>
     </div>
-    <div class='status-line low'></div>
+    <div class='status-line high'></div>
     <pre><table class="coverage">
 <tr><td class="line-count quiet"><a name='L1'></a><a href='#L1'>1</a>
 <a name='L2'></a><a href='#L2'>2</a>
@@ -145,7 +145,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -161,7 +161,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -175,23 +175,14 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -199,8 +190,17 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -211,24 +211,24 @@
 <span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">import { prisma } from "../config/prisma";
 &nbsp;
 export class UserService {
-<span class="fstat-no" title="function not covered" >  async s</span>yncUser(uid: string, email?: string, name?: string) {
-<span class="cstat-no" title="statement not covered" >    return await prisma.user.upsert({</span>
+  async syncUser(uid: string, email?: string, name?: string) {
+    return await prisma.user.upsert({
       where: { firebaseUid: uid },
       update: {
-        email: email || "",
-        ...(name &amp;&amp; { name }),
+        ...(email ? <span class="branch-0 cbranch-no" title="branch not covered" >{ email } : {</span>}),
+        ...(name &amp;&amp; <span class="branch-1 cbranch-no" title="branch not covered" >{ name }),</span>
       },
       create: {
         id: uid,
         firebaseUid: uid,
         name: name || email?.split("@")[0] || "Hóspede",
-        email: email || "",
+        email: email || `${uid}@guest.com`,
       },
     });
   }
 &nbsp;
-<span class="fstat-no" title="function not covered" >  async g</span>etFavorites(userId: string) {
-    const favorites = <span class="cstat-no" title="statement not covered" >await prisma.favorite.findMany({</span>
+  async getFavorites(userId: string) {
+    const favorites = await prisma.favorite.findMany({
       where: { userId },
       include: {
         hotel: {
@@ -242,23 +242,23 @@ export class UserService {
       },
     });
 &nbsp;
-<span class="cstat-no" title="statement not covered" >    return favorites.<span class="fstat-no" title="function not covered" >map((f</span>av) =&gt; {</span>
-      const hotel = <span class="cstat-no" title="statement not covered" >fav.hotel;</span>
+    return favorites.map((fav) =&gt; {
+      const hotel = fav.hotel;
       const lowestPrice =
-<span class="cstat-no" title="statement not covered" >        hotel.rooms &amp;&amp; hotel.rooms.length &gt; 0</span>
-          ? Math.min(...hotel.rooms.<span class="fstat-no" title="function not covered" >map((r</span>) =&gt; <span class="cstat-no" title="statement not covered" >r.pricePerNight)</span>)
-          : 0;
+        hotel.rooms &amp;&amp; hotel.rooms.length &gt; 0
+          ? Math.min(...hotel.rooms.map((r) =&gt; r.pricePerNight))
+          : <span class="branch-1 cbranch-no" title="branch not covered" >0;</span>
 &nbsp;
-<span class="cstat-no" title="statement not covered" >      return {</span>
+      return {
         ...hotel,
         price: lowestPrice,
       };
     });
   }
 &nbsp;
-<span class="fstat-no" title="function not covered" >  async a</span>ddFavorite(userId: string, hotelId: string) {
-<span class="cstat-no" title="statement not covered" >    await this.syncUser(userId);</span>
-<span class="cstat-no" title="statement not covered" >    return await prisma.favorite.create({</span>
+  async addFavorite(userId: string, hotelId: string) {
+    await this.syncUser(userId);
+    return await prisma.favorite.create({
       data: {
         userId,
         hotelId,
@@ -266,8 +266,8 @@ export class UserService {
     });
   }
 &nbsp;
-<span class="fstat-no" title="function not covered" >  async r</span>emoveFavorite(userId: string, hotelId: string) {
-<span class="cstat-no" title="statement not covered" >    return await prisma.favorite.deleteMany({</span>
+  async removeFavorite(userId: string, hotelId: string) {
+    return await prisma.favorite.deleteMany({
       where: {
         userId,
         hotelId,
@@ -282,7 +282,7 @@ export class UserService {
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://vitest.dev/" target="_blank" rel="noopener noreferrer">Vitest</a>
-                at 2026-12-08T21:31:08.164Z
+                at 2026-12-09T05:05:38.549Z
             </div>
         <script src="../../prettify.js"></script>
         <script>

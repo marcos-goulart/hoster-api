@@ -1,9 +1,46 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import app from "../app";
 import { prisma } from "../config/prisma";
+import { firebaseAuth } from "../config/firebase";
+import { HotelService } from "../services/hotelService";
+import { NotFoundError } from "../errors/AppError";
 
 describe("Hotels API Routes (Integration)", () => {
+  const hotelService = new HotelService();
+  const questionUserUid = `test-hotel-q-${Date.now()}`;
+  let createdHotelId: string | undefined;
+
+  beforeAll(() => {
+    vi.spyOn(firebaseAuth, "verifyIdToken").mockImplementation(
+      async (token: string) => {
+        if (token === "token-hotel-question") {
+          return {
+            uid: questionUserUid,
+            email: "question@teste.com",
+            name: "Hóspede Pergunta",
+            email_verified: true,
+            firebase: { sign_in_provider: "google.com" },
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
+        }
+        throw new Error("Token inválido");
+      },
+    );
+  });
+
+  afterAll(async () => {
+    if (createdHotelId) {
+      await prisma.hotelQuestion.deleteMany({
+        where: { hotelId: createdHotelId },
+      });
+      await prisma.hotel.deleteMany({ where: { id: createdHotelId } });
+    }
+    await prisma.notification.deleteMany({
+      where: { userId: questionUserUid },
+    });
+    await prisma.user.deleteMany({ where: { id: questionUserUid } });
+    vi.restoreAllMocks();
+  });
   it("GET /api/hotels - deve retornar a lista de hotéis com formato correto", async () => {
     const response = await request(app).get("/api/hotels");
 
@@ -132,5 +169,87 @@ describe("Hotels API Routes (Integration)", () => {
         prisma.user.deleteMany({ where: { id: testUser.id } }),
       ]);
     }
+  });
+
+  it("GET /api/hotels - deve filtrar por cidade, preço, hóspedes, comodidades e usar fallback quando cidade não existir", async () => {
+    const hotel = await prisma.hotel.create({
+      data: {
+        name: `Hotel Filtros ${Date.now()}`,
+        description: "Hotel com piscina e wifi",
+        address: "Av. Teste, 500",
+        city: "Paraty",
+        state: "RJ",
+        ratingScore: 4.9,
+        photos: [
+          "https://images.unsplash.com/photo-1566073771259-6a8506099945",
+        ],
+        amenities: ["Wi-Fi", "Piscina"],
+        rooms: {
+          create: [
+            {
+              title: "Suíte Paraty",
+              pricePerNight: 420,
+              capacity: 3,
+              totalUnits: 2,
+              isAvailable: true,
+            },
+          ],
+        },
+      },
+    });
+    createdHotelId = hotel.id;
+
+    const filteredRes = await request(app).get(
+      "/api/hotels?city=Paraty&minPrice=300&maxPrice=600&guests=2&amenities=Wi-Fi,Piscina",
+    );
+    expect(filteredRes.status).toBe(200);
+    expect(filteredRes.body.searchScope).toBe("state_results");
+    expect(
+      (filteredRes.body.data as Array<{ id: string }>).some(
+        (h) => h.id === hotel.id,
+      ),
+    ).toBe(true);
+
+    const fallbackRes = await request(app).get(
+      "/api/hotels?city=CidadeTotalmenteInexistente999&minPrice=999999",
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(fallbackRes.body.searchScope).toBe("fallback");
+    expect(Array.isArray(fallbackRes.body.data)).toBe(true);
+  });
+
+  it("GET /api/hotels/:id e POST /api/hotels/:id/questions - deve retornar detalhes, criar dúvida e responder dúvida", async () => {
+    const targetHotelId = createdHotelId!;
+
+    const detailRes = await request(app).get(`/api/hotels/${targetHotelId}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.success).toBe(true);
+    expect(detailRes.body.data.id).toBe(targetHotelId);
+    expect(detailRes.body.data.price).toBe(420);
+
+    const invalidQuestion = await request(app)
+      .post(`/api/hotels/${targetHotelId}/questions`)
+      .set("Authorization", "Bearer token-hotel-question")
+      .send({ question: "   " });
+    expect(invalidQuestion.status).toBe(400);
+    expect(invalidQuestion.body.code).toBe("VALIDATION_ERROR");
+
+    const createQuestionRes = await request(app)
+      .post(`/api/hotels/${targetHotelId}/questions`)
+      .set("Authorization", "Bearer token-hotel-question")
+      .send({ question: "O estacionamento é gratuito?" });
+    expect(createQuestionRes.status).toBe(201);
+    expect(createQuestionRes.body.success).toBe(true);
+    const questionId = createQuestionRes.body.data.id as string;
+
+    const answered = await hotelService.answerQuestion(
+      questionId,
+      "Sim, gratuito para hóspedes.",
+    );
+    expect(answered.answer).toBe("Sim, gratuito para hóspedes.");
+
+    await expect(
+      hotelService.answerQuestion("00000000-0000-0000-0000-000000000000", "Ok"),
+    ).rejects.toThrow(NotFoundError);
   });
 });

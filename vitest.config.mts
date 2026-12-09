@@ -12,7 +12,7 @@ export default defineConfig({
     isolate: false,
     coverage: {
       provider: "v8",
-      reporter: ["text", "lcov", "html"],
+      reporter: ["text", "json", "lcov", "html"],
       include: ["src/**/*.ts"],
       exclude: ["src/tests/**", "src/server.ts"],
       thresholds: {

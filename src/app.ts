@@ -6,6 +6,7 @@ import hotelRoutes from "./routes/hotelRoutes";
 import userRoutes from "./routes/userRoutes";
 import bookingRoutes from "./routes/bookingRoutes";
 import notificationRoutes from "./routes/notificationRoutes";
+import adminRoutes from "./routes/adminRoutes";
 import { errorHandler } from "./middlewares/errorHandler";
 import { requestLogger } from "./middlewares/requestLogger";
 import { prisma } from "./config/prisma";
@@ -100,6 +101,7 @@ app.use("/api/hotels", hotelRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Rotas Auxiliares e de Autenticação
 app.get("/api/searchSuggestions", (req, res, next) =>

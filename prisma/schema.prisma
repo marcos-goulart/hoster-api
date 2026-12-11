@@ -219,3 +219,13 @@ model GlobalNotificationReceipt {
   @@map("global_notification_receipts")
 }
 
+// 10. Configurações Dinâmicas do Sistema
+model SystemConfig {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_configs")
+}
+

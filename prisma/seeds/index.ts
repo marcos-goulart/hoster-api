@@ -2,6 +2,7 @@ import { prisma } from "../../src/config/prisma";
 import { logger } from "../../src/utils/logger";
 import { seedHotels } from "./hotels.seed";
 import { seedReviews } from "./reviews.seed";
+import { seedSystemConfigs } from "./systemConfig.seed";
 import { seedUsers } from "./users.seed";
 
 export async function runSeeds(): Promise<void> {
@@ -17,6 +18,7 @@ export async function runSeeds(): Promise<void> {
   const { hotelIdByName, totalHotels, totalRooms } = await seedHotels();
   const totalReviews = await seedReviews(hotelIdByName);
   await seedUsers();
+  await seedSystemConfigs();
 
   logger.info(
     { totalHotels, totalRooms, totalReviews },

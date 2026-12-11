@@ -12,6 +12,7 @@ import {
   formatBookingDTO,
   isBookingPaymentExpired,
 } from "../utils/bookingCalculations";
+import { systemConfigService } from "./systemConfigService";
 
 const notificationService = new NotificationService();
 
@@ -56,10 +57,12 @@ export class BookingService {
         data.totalPrice,
       );
 
+    const { paymentTtlMs } = await systemConfigService.getSystemRules();
+
     // 2. Transação isolada para prevenir conflito de datas/overbooking e garantir idempotência
     return await prisma.$transaction(async (tx) => {
       const now = new Date();
-      const expirationThreshold = new Date(now.getTime() - PAYMENT_EXPIRATION_MS);
+      const expirationThreshold = new Date(now.getTime() - paymentTtlMs);
 
       // 2.1 Cancela automaticamente reservas PENDING_PAYMENT expiradas (> 2h) para liberar o estoque imediatamente
       await tx.booking.updateMany({
@@ -178,11 +181,13 @@ export class BookingService {
       }
     }
 
-    // Sincroniza expiração de 2h caso ainda esteja pendente
+    const { paymentTtlMs } = await systemConfigService.getSystemRules();
+
+    // Sincroniza expiração dinâmica caso ainda esteja pendente
     const isExpired = isBookingPaymentExpired(
       booking.status,
       booking.createdAt,
-      PAYMENT_EXPIRATION_MS,
+      paymentTtlMs,
     );
 
     if (isExpired) {
@@ -228,8 +233,9 @@ export class BookingService {
       return { created: false, reason: "not_pending" };
     }
 
+    const { paymentTtlMs } = await systemConfigService.getSystemRules();
     const isExpired =
-      Date.now() - booking.createdAt.getTime() > PAYMENT_EXPIRATION_MS;
+      Date.now() - booking.createdAt.getTime() > paymentTtlMs;
 
     if (isExpired) {
       await prisma.booking.update({
@@ -301,11 +307,13 @@ export class BookingService {
       throw new ValidationError("Esta reserva já foi concluída.");
     }
 
-    // Validação do TTL de 2 horas para PENDING_PAYMENT
+    const { paymentTtlMs } = await systemConfigService.getSystemRules();
+
+    // Validação do TTL dinâmico para PENDING_PAYMENT
     const isExpired = isBookingPaymentExpired(
       booking.status,
       booking.createdAt,
-      PAYMENT_EXPIRATION_MS,
+      paymentTtlMs,
     );
 
     if (isExpired) {
@@ -381,11 +389,14 @@ export class BookingService {
       throw new ValidationError("Não é possível cancelar uma reserva já concluída.");
     }
 
-    // Se estiver em PENDING_PAYMENT e já expirou (> 2h), cancela e bloqueia
+    const { paymentTtlMs, minCancellationNoticeMs } =
+      await systemConfigService.getSystemRules();
+
+    // Se estiver em PENDING_PAYMENT e já expirou, cancela e bloqueia
     const isExpired = isBookingPaymentExpired(
       booking.status,
       booking.createdAt,
-      PAYMENT_EXPIRATION_MS,
+      paymentTtlMs,
     );
 
     if (isExpired) {
@@ -399,14 +410,15 @@ export class BookingService {
       );
     }
 
-    // Regra das 24 horas antes do check-in
+    // Regra dinâmica de antecedência mínima antes do check-in
     const checkInTime = new Date(booking.checkIn).getTime();
     const nowTime = Date.now();
     const diffMs = checkInTime - nowTime;
 
-    if (diffMs < MIN_CANCELLATION_NOTICE_MS) {
+    if (diffMs < minCancellationNoticeMs) {
+      const minHours = Math.round(minCancellationNoticeMs / (60 * 60 * 1000));
       throw new ValidationError(
-        "Cancelamento não permitido. O cancelamento só é permitido com pelo menos 24 horas de antecedência do check-in.",
+        `Cancelamento não permitido. O cancelamento só é permitido com pelo menos ${minHours} horas de antecedência do check-in.`,
       );
     }
 
@@ -446,8 +458,9 @@ export class BookingService {
   }
 
   async getUserBookings(userId: string) {
-    // Sincroniza e cancela automaticamente reservas PENDING_PAYMENT com mais de 2 horas
-    const expirationThreshold = new Date(Date.now() - PAYMENT_EXPIRATION_MS);
+    const { paymentTtlMs } = await systemConfigService.getSystemRules();
+    // Sincroniza e cancela automaticamente reservas PENDING_PAYMENT expiradas
+    const expirationThreshold = new Date(Date.now() - paymentTtlMs);
     await prisma.booking.updateMany({
       where: {
         userId,

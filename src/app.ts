@@ -12,6 +12,7 @@ import { requestLogger } from "./middlewares/requestLogger";
 import { prisma } from "./config/prisma";
 import { logger } from "./utils/logger";
 import { SuggestionController } from "./controllers/suggestionController";
+import { UserController } from "./controllers/userController";
 import {
   authMiddleware,
   AuthenticatedRequest,
@@ -20,6 +21,7 @@ import {
 process.env.NODE_ENV = process.env.NODE_ENV || "development";
 
 const suggestionController = new SuggestionController();
+const userController = new UserController();
 const app = express();
 
 // Lê URLs de produção da variável de ambiente (ex: "https://hoster.pages.dev,https://www.hoster.com")
@@ -108,13 +110,9 @@ app.get("/api/searchSuggestions", (req, res, next) =>
   suggestionController.getSuggestions(req, res, next),
 );
 
-app.get("/api/auth/me", authMiddleware, (req: AuthenticatedRequest, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Token Firebase validado com sucesso!",
-    user: req.user,
-  });
-});
+app.get("/api/auth/me", authMiddleware, (req, res, next) =>
+  userController.getMe(req as AuthenticatedRequest, res, next),
+);
 
 // Middleware Global de Erros (Sempre no final)
 app.use(errorHandler);

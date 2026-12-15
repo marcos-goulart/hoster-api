@@ -7,6 +7,7 @@ import { firebaseAuth } from "../config/firebase";
 describe("User API Routes (Security, Profile & Favorites)", () => {
   const timestamp = Date.now();
   const userUid = `test-user-fav-${timestamp}`;
+  const adminUid = `test-user-admin-${timestamp}`;
   let hotelTestId: string;
 
   beforeAll(async () => {
@@ -17,6 +18,15 @@ describe("User API Routes (Security, Profile & Favorites)", () => {
             uid: userUid,
             email: `fav-${timestamp}@teste.com`,
             name: "Usuário Favoritos",
+            email_verified: true,
+            firebase: { sign_in_provider: "google.com" },
+          } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
+        }
+        if (token === "token-user-admin") {
+          return {
+            uid: adminUid,
+            email: `admin-me-${timestamp}@teste.com`,
+            name: "Admin Me",
             email_verified: true,
             firebase: { sign_in_provider: "google.com" },
           } as Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
@@ -63,7 +73,7 @@ describe("User API Routes (Security, Profile & Favorites)", () => {
     await prisma.$transaction([
       prisma.favorite.deleteMany({ where: { userId: userUid } }),
       prisma.hotel.deleteMany({ where: { id: hotelTestId } }),
-      prisma.user.deleteMany({ where: { id: userUid } }),
+      prisma.user.deleteMany({ where: { id: { in: [userUid, adminUid] } } }),
     ]);
     vi.restoreAllMocks();
   });
@@ -107,6 +117,32 @@ describe("User API Routes (Security, Profile & Favorites)", () => {
     expect(validRes.status).toBe(200);
     expect(validRes.body.success).toBe(true);
     expect(validRes.body.user.uid).toBe(userUid);
+    expect(validRes.body.role).toBe("GUEST");
+    expect(validRes.body.user.role).toBe("GUEST");
+  });
+
+  it("GET /api/auth/me - deve retornar role ADMIN quando o usuário no banco possuir papel administrativo", async () => {
+    await prisma.user.upsert({
+      where: { id: adminUid },
+      update: { role: "ADMIN" },
+      create: {
+        id: adminUid,
+        firebaseUid: adminUid,
+        name: "Admin Me",
+        email: `admin-me-${timestamp}@teste.com`,
+        role: "ADMIN",
+      },
+    });
+
+    const adminRes = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", "Bearer token-user-admin");
+
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.body.success).toBe(true);
+    expect(adminRes.body.role).toBe("ADMIN");
+    expect(adminRes.body.user.role).toBe("ADMIN");
+    expect(adminRes.body.user.id).toBe(adminUid);
   });
 
   it("POST/GET/DELETE /api/user/favorites - deve adicionar, listar e remover favoritos autenticados", async () => {

@@ -5,6 +5,32 @@ import { UserService } from "../services/userService";
 const userService = new UserService();
 
 export class UserController {
+  async getMe(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { uid, email, name } = req.user!;
+      const dbUser = await userService.syncUser(uid, email, name);
+
+      res.status(200).json({
+        success: true,
+        message: "Token Firebase validado com sucesso!",
+        role: dbUser.role,
+        user: {
+          ...req.user,
+          id: dbUser.id,
+          role: dbUser.role,
+          phone: dbUser.phone,
+          document: dbUser.document,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getFavorites(
     req: AuthenticatedRequest,
     res: Response,

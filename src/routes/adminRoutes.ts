@@ -6,7 +6,13 @@ import {
 } from "../middlewares/authMiddleware";
 import { requireAdmin } from "../middlewares/requireAdmin";
 import { validateRequest } from "../middlewares/validateRequest";
-import { auditQuerySchema, updateSettingsSchema } from "../schemas/adminSchema";
+import {
+  adminCancelBookingSchema,
+  adminIdParamSchema,
+  auditQuerySchema,
+  updateSettingsSchema,
+  updateUserRoleSchema,
+} from "../schemas/adminSchema";
 
 const router = Router();
 const adminController = new AdminController();
@@ -33,6 +39,20 @@ router.patch(
   validateRequest({ body: updateSettingsSchema }),
   (req, res, next) =>
     adminController.updateSettings(req as AuthenticatedRequest, res, next),
+);
+
+router.patch(
+  "/users/:id/role",
+  validateRequest({ params: adminIdParamSchema, body: updateUserRoleSchema }),
+  (req, res, next) =>
+    adminController.updateUserRole(req as AuthenticatedRequest, res, next),
+);
+
+router.post(
+  "/bookings/:id/cancel",
+  validateRequest({ params: adminIdParamSchema, body: adminCancelBookingSchema }),
+  (req, res, next) =>
+    adminController.cancelBooking(req as AuthenticatedRequest, res, next),
 );
 
 export default router;

@@ -34,3 +34,23 @@ export const auditQuerySchema = z.object({
     .trim()
     .min(1, "O parâmetro de busca 'q' não pode estar vazio."),
 });
+
+export const adminIdParamSchema = z.object({
+  id: z.string().trim().min(1, "ID é obrigatório."),
+});
+
+export const updateUserRoleSchema = z.object({
+  role: z.enum(["GUEST", "HOST", "ADMIN"]),
+});
+
+export const adminCancelBookingSchema = z.preprocess(
+  (val) => val ?? {},
+  z.object({
+    reason: z
+      .string()
+      .trim()
+      .min(1, "O motivo não pode estar vazio.")
+      .max(500, "O motivo deve ter no máximo 500 caracteres.")
+      .optional(),
+  }),
+);

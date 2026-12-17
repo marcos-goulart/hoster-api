@@ -1,9 +1,16 @@
+import { UserRole } from "@prisma/client";
 import { prisma } from "../config/prisma";
+import { NotFoundError, ValidationError } from "../errors/AppError";
+import { formatBookingDTO } from "../utils/bookingCalculations";
+import { logger } from "../utils/logger";
+import { NotificationService } from "./notificationService";
 import {
   systemConfigService,
   type SystemSettingsDTO,
   type UpdateSystemSettingsInput,
 } from "./systemConfigService";
+
+const notificationService = new NotificationService();
 
 export interface MonthlyRevenuePoint {
   month: string;
@@ -252,5 +259,112 @@ export class AdminService {
     payload: UpdateSystemSettingsInput,
   ): Promise<SystemSettingsDTO> {
     return await systemConfigService.updateSettings(payload);
+  }
+
+  async updateUserRole(
+    targetUserId: string,
+    newRole: UserRole,
+    requesterUid: string,
+  ) {
+    const targetUser = await prisma.user.findFirst({
+      where: {
+        OR: [{ id: targetUserId }, { firebaseUid: targetUserId }],
+      },
+    });
+
+    if (!targetUser) {
+      throw new NotFoundError("Usuário não encontrado.");
+    }
+
+    if (
+      (targetUser.id === requesterUid ||
+        targetUser.firebaseUid === requesterUid) &&
+      newRole !== "ADMIN"
+    ) {
+      throw new ValidationError(
+        "Você não pode rebaixar seu próprio papel de administrador.",
+      );
+    }
+
+    return await prisma.user.update({
+      where: { id: targetUser.id },
+      data: { role: newRole },
+      select: {
+        id: true,
+        firebaseUid: true,
+        name: true,
+        email: true,
+        role: true,
+        document: true,
+        phone: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async cancelBookingByAdmin(bookingId: string, reason?: string) {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        room: {
+          include: {
+            hotel: true,
+          },
+        },
+      },
+    });
+
+    if (!booking) {
+      throw new NotFoundError("Reserva não encontrada.");
+    }
+
+    if (booking.status === "CANCELLED") {
+      throw new ValidationError("Esta reserva já se encontra cancelada.");
+    }
+
+    if (booking.status === "COMPLETED") {
+      throw new ValidationError(
+        "Não é possível cancelar uma reserva já concluída.",
+      );
+    }
+
+    const updated = await prisma.booking.update({
+      where: { id: bookingId },
+      data: { status: "CANCELLED" },
+      include: {
+        room: {
+          include: {
+            hotel: true,
+          },
+        },
+      },
+    });
+
+    try {
+      const hotelName = updated.room.hotel?.name || "hotel";
+      const reasonSuffix = reason ? ` Motivo: ${reason}` : "";
+
+      await notificationService.createUserNotification({
+        userId: updated.userId,
+        type: "BOOKING_CANCELLED",
+        title: "Reserva cancelada pela administração",
+        message: `Sua reserva no ${hotelName} foi cancelada pela equipe administrativa.${reasonSuffix}`,
+        actionUrl: "/minhas-viagens",
+        metadata: {
+          bookingId: updated.id,
+          hotelName,
+          cancelledByAdmin: true,
+          ...(reason ? { reason } : {}),
+        },
+      });
+    } catch (err) {
+      logger.warn(
+        { err, bookingId: updated.id, userId: updated.userId },
+        "Aviso ao disparar notificação de cancelamento administrativo",
+      );
+    }
+
+    return formatBookingDTO(updated);
   }
 }

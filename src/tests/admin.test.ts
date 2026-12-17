@@ -273,4 +273,90 @@ describe("Admin API & SystemConfig (Integration, RBAC & Dynamic Rules)", () => {
       ),
     ).toBe(true);
   });
+
+  it("PATCH /api/admin/users/:id/role - deve alterar papel por ADMIN e bloquear auto-rebaixamento (400)", async () => {
+    const promoteRes = await request(app)
+      .patch(`/api/admin/users/${guestUid}/role`)
+      .set("Authorization", "Bearer token-admin-test-root")
+      .send({ role: "HOST" });
+
+    expect(promoteRes.status).toBe(200);
+    expect(promoteRes.body.success).toBe(true);
+    expect(promoteRes.body.data.role).toBe("HOST");
+
+    const revertRes = await request(app)
+      .patch(`/api/admin/users/${guestUid}/role`)
+      .set("Authorization", "Bearer token-admin-test-root")
+      .send({ role: "GUEST" });
+    expect(revertRes.status).toBe(200);
+    expect(revertRes.body.data.role).toBe("GUEST");
+
+    const selfDemoteRes = await request(app)
+      .patch(`/api/admin/users/${adminUid}/role`)
+      .set("Authorization", "Bearer token-admin-test-root")
+      .send({ role: "GUEST" });
+
+    expect(selfDemoteRes.status).toBe(400);
+    expect(selfDemoteRes.body.code).toBe("VALIDATION_ERROR");
+
+    const invalidRoleRes = await request(app)
+      .patch(`/api/admin/users/${guestUid}/role`)
+      .set("Authorization", "Bearer token-admin-test-root")
+      .send({ role: "SUPERUSER" });
+
+    expect(invalidRoleRes.status).toBe(400);
+    expect(invalidRoleRes.body.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("POST /api/admin/bookings/:id/cancel - deve cancelar reserva manualmente (mesmo <24h) e bloquear se já cancelada", async () => {
+    // Reserva com check-in em apenas 6 horas (bloqueada para hóspede, permitida para admin)
+    const urgentBooking = await prisma.booking.create({
+      data: {
+        userId: guestUid,
+        roomId: roomTestId,
+        checkIn: new Date(Date.now() + 6 * 60 * 60 * 1000),
+        checkOut: new Date(Date.now() + 30 * 60 * 60 * 1000),
+        nights: 1,
+        guestsCount: 1,
+        roomPricePerNight: 500,
+        totalPrice: 620,
+        status: "CONFIRMED",
+        guestFullName: "Guest Urgent Test",
+        guestEmail: `guest-admin-${timestamp}@teste.com`,
+        guestDocument: "000.000.000-00",
+        guestPhone: "(41) 99999-8888",
+      },
+    });
+
+    try {
+      const cancelRes = await request(app)
+        .post(`/api/admin/bookings/${urgentBooking.id}/cancel`)
+        .set("Authorization", "Bearer token-admin-test-root")
+        .send({ reason: "Solicitação de suporte prioritário" });
+
+      expect(cancelRes.status).toBe(200);
+      expect(cancelRes.body.success).toBe(true);
+      expect(cancelRes.body.data.status).toBe("CANCELLED");
+
+      const notif = await prisma.notification.findFirst({
+        where: {
+          userId: guestUid,
+          type: "BOOKING_CANCELLED",
+          title: "Reserva cancelada pela administração",
+        },
+      });
+      expect(notif).not.toBeNull();
+      expect(notif?.message).toContain("Solicitação de suporte prioritário");
+
+      const cancelAgainRes = await request(app)
+        .post(`/api/admin/bookings/${urgentBooking.id}/cancel`)
+        .set("Authorization", "Bearer token-admin-test-root")
+        .send({});
+
+      expect(cancelAgainRes.status).toBe(400);
+      expect(cancelAgainRes.body.code).toBe("VALIDATION_ERROR");
+    } finally {
+      await prisma.booking.deleteMany({ where: { id: urgentBooking.id } });
+    }
+  });
 });

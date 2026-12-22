@@ -1,17 +1,31 @@
 # Changelog
 
-Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
+Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 
-O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
+e este projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [1.0.0] - 2026-12-08
+## [1.1.0] - 2026-12-21
 
 ### Adicionado
-- **Arquitetura REST Express 5 + Prisma 7 + PostgreSQL** com autenticação via Firebase Admin SDK (`authMiddleware` e `requireAdmin`).
-- **Módulo de Hotéis e Acomodações (`/api/hotels`):** listagem com filtros avançados (cidade/estado, faixa de preço, hóspedes, comodidades, disponibilidade por datas), detalhes do hotel com quartos/avaliações e envio de dúvidas (`POST /api/hotels/:id/questions`).
-- **Módulo de Reservas (`/api/bookings`):** criação idempotente com controle transacional de overbooking, expiração automática de `PENDING_PAYMENT` após 2 horas, confirmação, cancelamento com antecedência mínima de 24h, histórico e lembretes de pagamento.
-- **Módulo de Notificações (`/api/notifications`):** notificações individuais e globais (`broadcast` restrito a `ADMIN`), leitura individual/em lote, exclusão isolada por usuário e gatilhos automáticos.
-- **Módulo de Usuário e Sugestões (`/api/user/favorites`, `/api/searchSuggestions`):** gerenciamento de hotéis favoritos e autocomplete de destinos.
-- **Validação & Erros Tipados:** schemas Zod por domínio em `src/schemas/`, middleware `validateRequest` (`400 VALIDATION_ERROR`) e hierarquia `AppError` (`NotFoundError`, `ValidationError`, `UnauthorizedError`, `ForbiddenError`, `ConflictError`).
-- **Observabilidade & Health Check:** logging estruturado com Pino (`src/utils/logger.ts`), middleware de requisições HTTP (`requestLogger`) e health check com verificação real do PostgreSQL (`GET /api/health`).
-- **Engenharia, Qualidade & CI/CD:** ESLint estrito, Prettier, EditorConfig, seed modularizado em `prisma/seeds/`, helpers puros em `src/utils/`, cobertura com `@vitest/coverage-v8`, GitHub Actions CI, Dependabot e documentação (`CONTRIBUTING.md`, `.env.example`).
+
+- **Painel Administrativo (`/api/admin/*`)**: endpoints protegidos por `authMiddleware` e `requireAdmin` para dashboard executivo, KPIs financeiros, configurações dinâmicas do sistema (`SystemConfig`) e busca/auditoria operacional.
+- **Ações Operacionais na Auditoria**:
+  - `PATCH /api/admin/users/:id/role` com validação Zod (`GUEST`, `HOST`, `ADMIN`) e proteção contra auto-rebaixamento do administrador autenticado.
+  - `POST /api/admin/bookings/:id/cancel` permitindo cancelamento administrativo (ignorando trava de 24h do hóspede), motivo opcional (`reason`) e disparo automático de notificação `BOOKING_CANCELLED`.
+- **Testes de Integração**: cobertura das novas rotas e regras administrativas em `src/tests/admin.test.ts` (46 testes em 7 suítes).
+
+### Corrigido
+
+- **`GET /api/auth/me`**: passou a sincronizar/buscar o usuário no PostgreSQL via `userService.syncUser` para expor o campo `role` (e dados do banco) na raiz e dentro de `user`.
+
+## [1.0.0] - 2026-12
+
+### Adicionado
+
+- **Arquitetura Base**: API REST em Node.js, TypeScript, Express e Prisma 7 com banco PostgreSQL Serverless (Neon Tech).
+- **Autenticação & Segurança**: validação de JWT via Firebase Admin, Helmet, CORS restrito e hierarquia de erros tipados (`AppError`, `NotFoundError`, `ValidationError`, `UnauthorizedError`, `ConflictError`).
+- **Domínio de Negócio**: endpoints de hotéis, busca/sugestões, favoritos, reservas transacionais com prevenção de overbooking (`totalUnits`), TTL de pagamento e Q&A (`HotelQuestion`).
+- **Notificações**: persistência de notificações, recibos globais, gatilhos transacionais e canal de broadcast restrito a administradores.
+- **Hardening & Qualidade**: validação de entrada com Zod (`validateRequest`), logging estruturado com Pino, ESLint/Prettier, CI/CD no GitHub Actions, Dependabot semanal e ~89% de cobertura de testes com Vitest + Supertest.
+- **Deploy & Performance**: publicação no Render, compressão HTTP, cabeçalhos `Cache-Control` e queries enxutas com índices compostos.

@@ -24,32 +24,46 @@ model User {
   questions HotelQuestion[] // Relacionamento com as perguntas enviadas
   notifications Notification[]
   notificationReceipts GlobalNotificationReceipt[]
+  ownedHotels Hotel[]
 
   @@map("users")
 }
 
+enum HotelStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PAUSED
+}
+
 // 2. Estabelecimentos / Hotéis
 model Hotel {
-  id          String   @id @default(uuid())
-  name        String
-  description String?  @db.Text
-  about       String?  @db.Text // Campo opcional: "Mais informações sobre o hotel"
-  address     String
-  city        String
-  state       String
-  ratingScore Float    @default(5.0)
-  reviewCount Int      @default(0)
-  mapEmbedUrl String?  @db.Text
-  photos      String[]
-  amenities   String[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String      @id @default(uuid())
+  name            String
+  description     String?     @db.Text
+  about           String?     @db.Text // Campo opcional: "Mais informações sobre o hotel"
+  address         String
+  city            String
+  state           String
+  ratingScore     Float       @default(5.0)
+  reviewCount     Int         @default(0)
+  mapEmbedUrl     String?     @db.Text
+  photos          String[]
+  amenities       String[]
+  status          HotelStatus @default(APPROVED)
+  ownerId         String?
+  rejectionReason String?     @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
+  owner     User?           @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   rooms     Room[]
   reviews   Review[]
   favorites Favorite[]
   questions HotelQuestion[] // Relacionamento com as perguntas
 
+  @@index([status])
+  @@index([ownerId])
   @@map("hotels")
 }
 

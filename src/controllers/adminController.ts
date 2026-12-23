@@ -97,4 +97,40 @@ export class AdminController {
       next(error);
     }
   }
+
+  async getPendingHotels(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data = await adminService.getPendingHotels();
+      res.status(200).json({ success: true, count: data.length, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateHotelStatus(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { status, rejectionReason } = req.body as {
+        status: "APPROVED" | "REJECTED" | "PAUSED";
+        rejectionReason?: string;
+      };
+
+      const data = await adminService.updateHotelStatus(
+        String(id),
+        status,
+        rejectionReason,
+      );
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
 }

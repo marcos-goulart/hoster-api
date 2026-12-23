@@ -4,6 +4,7 @@ import { logger } from "../utils/logger";
 
 export interface AuthenticatedRequest extends Request {
   user?: {
+    id?: string;
     uid: string;
     email?: string;
     name?: string;
@@ -61,4 +62,39 @@ export async function authMiddleware(
       error: "Acesso não autorizado. Token expirado ou inválido.",
     });
   }
+}
+
+export async function optionalAuthMiddleware(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    next();
+    return;
+  }
+
+  const token = authHeader.split("Bearer ")[1];
+
+  try {
+    const decodedToken = await firebaseAuth.verifyIdToken(token);
+
+    if (
+      decodedToken.firebase.sign_in_provider !== "password" ||
+      decodedToken.email_verified
+    ) {
+      req.user = {
+        uid: decodedToken.uid,
+        email: decodedToken.email,
+        name: decodedToken.name,
+        picture: decodedToken.picture,
+      };
+    }
+  } catch {
+    // Em rotas públicas, ignora token inválido ou expirado
+  }
+
+  next();
 }

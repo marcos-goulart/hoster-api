@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { HotelController } from "../controllers/hotelController";
-import { authMiddleware } from "../middlewares/authMiddleware";
+import {
+  authMiddleware,
+  optionalAuthMiddleware,
+} from "../middlewares/authMiddleware";
 import { validateRequest } from "../middlewares/validateRequest";
 import {
   addQuestionSchema,
@@ -13,11 +16,14 @@ const hotelController = new HotelController();
 
 router.get(
   "/",
+  optionalAuthMiddleware,
   validateRequest({ query: listHotelsQuerySchema }),
   (req, res, next) => {
     res.setHeader(
       "Cache-Control",
-      "public, max-age=60, stale-while-revalidate=300",
+      req.headers.authorization
+        ? "private, no-cache"
+        : "public, max-age=60, stale-while-revalidate=300",
     );
     return hotelController.getHotels(req, res, next);
   },
@@ -25,11 +31,14 @@ router.get(
 
 router.get(
   "/:id",
+  optionalAuthMiddleware,
   validateRequest({ params: hotelIdParamSchema }),
   (req, res, next) => {
     res.setHeader(
       "Cache-Control",
-      "public, max-age=60, stale-while-revalidate=300",
+      req.headers.authorization
+        ? "private, no-cache"
+        : "public, max-age=60, stale-while-revalidate=300",
     );
     return hotelController.getHotelById(req, res, next);
   },

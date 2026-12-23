@@ -1,4 +1,4 @@
-import { BookingStatus, Prisma } from "@prisma/client";
+import { BookingStatus, HotelStatus, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { NotificationService } from "./notificationService";
 import { NotFoundError } from "../errors/AppError";
@@ -85,7 +85,57 @@ export class HotelService {
     };
   }
 
-  async listHotels(filters: HotelSearchQuery) {
+  private async resolveRequesterVisibility(requesterUid?: string): Promise<{
+    isAdmin: boolean;
+    userId: string | null;
+  }> {
+    if (!requesterUid) {
+      return { isAdmin: false, userId: null };
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [{ id: requesterUid }, { firebaseUid: requesterUid }],
+      },
+      select: { id: true, role: true },
+    });
+
+    return {
+      isAdmin: user?.role === "ADMIN",
+      userId: user?.id ?? null,
+    };
+  }
+
+  private applyVisibilityFilter(
+    whereClause: Prisma.HotelWhereInput,
+    visibility: { isAdmin: boolean; userId: string | null },
+  ): void {
+    if (visibility.isAdmin) {
+      return;
+    }
+
+    if (visibility.userId) {
+      const existingAnd = Array.isArray(whereClause.AND)
+        ? whereClause.AND
+        : whereClause.AND
+          ? [whereClause.AND]
+          : [];
+      whereClause.AND = [
+        ...existingAnd,
+        {
+          OR: [
+            { status: HotelStatus.APPROVED },
+            { ownerId: visibility.userId },
+          ],
+        },
+      ];
+      return;
+    }
+
+    whereClause.status = HotelStatus.APPROVED;
+  }
+
+  async listHotels(filters: HotelSearchQuery, requesterUid?: string) {
     const { city, minPrice, maxPrice, guests, amenities, checkIn, checkOut } =
       filters;
     const searchTerm = city?.trim().toLowerCase() || "";
@@ -94,10 +144,12 @@ export class HotelService {
       checkOut,
     );
     const listSelect = this.buildListSelect(searchCheckIn, searchCheckOut);
+    const visibility = await this.resolveRequesterVisibility(requesterUid);
 
     // CASO 1: Busca geral (Sem termo de cidade)
     if (!searchTerm) {
       const whereClause: Prisma.HotelWhereInput = {};
+      this.applyVisibilityFilter(whereClause, visibility);
       this.applyFilters(whereClause, { minPrice, maxPrice, guests, amenities });
 
       const hotels = await prisma.hotel.findMany({
@@ -120,13 +172,16 @@ export class HotelService {
     }
 
     // PASSO 1: Procura se a cidade/termo pesquisado já existe diretamente no banco
+    const directMatchWhere: Prisma.HotelWhereInput = {
+      OR: [
+        { city: { contains: searchTerm, mode: "insensitive" } },
+        { state: { equals: searchTerm, mode: "insensitive" } },
+      ],
+    };
+    this.applyVisibilityFilter(directMatchWhere, visibility);
+
     const directMatch = await prisma.hotel.findFirst({
-      where: {
-        OR: [
-          { city: { contains: searchTerm, mode: "insensitive" } },
-          { state: { equals: searchTerm, mode: "insensitive" } },
-        ],
-      },
+      where: directMatchWhere,
       select: { state: true },
     });
 
@@ -137,6 +192,7 @@ export class HotelService {
       state: { equals: targetState || "RJ", mode: "insensitive" },
     };
 
+    this.applyVisibilityFilter(whereClause, visibility);
     this.applyFilters(whereClause, { minPrice, maxPrice, guests, amenities });
 
     let hotels = await prisma.hotel.findMany({
@@ -166,7 +222,11 @@ export class HotelService {
     }
 
     // PASSO 4: Fallback de segurança se não houver resultados no estado
+    const fallbackWhere: Prisma.HotelWhereInput = {};
+    this.applyVisibilityFilter(fallbackWhere, visibility);
+
     hotels = await prisma.hotel.findMany({
+      where: fallbackWhere,
       take: 6,
       select: listSelect,
       orderBy: [{ ratingScore: "desc" }],
@@ -218,7 +278,7 @@ export class HotelService {
     }
   }
 
-  async getHotelById(id: string) {
+  async getHotelById(id: string, requesterUid?: string) {
     const hotel = await prisma.hotel.findUnique({
       where: { id },
       include: {
@@ -239,6 +299,15 @@ export class HotelService {
     });
 
     if (!hotel) return null;
+
+    if (hotel.status !== HotelStatus.APPROVED) {
+      const visibility = await this.resolveRequesterVisibility(requesterUid);
+      const isOwner =
+        visibility.userId !== null && hotel.ownerId === visibility.userId;
+      if (!visibility.isAdmin && !isOwner) {
+        return null;
+      }
+    }
 
     const [formattedHotel] = formatHotelList([hotel]);
     return formattedHotel;

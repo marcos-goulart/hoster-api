@@ -54,3 +54,13 @@ export const adminCancelBookingSchema = z.preprocess(
       .optional(),
   }),
 );
+
+export const updateHotelStatusSchema = z.object({
+  status: z.enum(["APPROVED", "REJECTED", "PAUSED"]),
+  rejectionReason: z
+    .string()
+    .trim()
+    .min(1, "O motivo da rejeição não pode estar vazio.")
+    .max(500, "O motivo da rejeição deve ter no máximo 500 caracteres.")
+    .optional(),
+});

@@ -29,15 +29,18 @@ export class HotelController {
           : amenities.split(",")
         : undefined;
 
-      const result = await hotelService.listHotels({
-        city,
-        minPrice,
-        maxPrice,
-        guests,
-        amenities: parsedAmenities,
-        checkIn,
-        checkOut,
-      });
+      const result = await hotelService.listHotels(
+        {
+          city,
+          minPrice,
+          maxPrice,
+          guests,
+          amenities: parsedAmenities,
+          checkIn,
+          checkOut,
+        },
+        (req as AuthenticatedRequest).user?.uid,
+      );
 
       res.status(200).json({
         success: true,
@@ -58,7 +61,10 @@ export class HotelController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const hotel = await hotelService.getHotelById(String(id));
+      const hotel = await hotelService.getHotelById(
+        String(id),
+        (req as AuthenticatedRequest).user?.uid,
+      );
 
       if (!hotel) {
         throw new NotFoundError("Acomodação não encontrada.");

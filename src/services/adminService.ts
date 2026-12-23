@@ -1,4 +1,4 @@
-import { UserRole } from "@prisma/client";
+import { HotelStatus, UserRole } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { NotFoundError, ValidationError } from "../errors/AppError";
 import { formatBookingDTO } from "../utils/bookingCalculations";
@@ -366,5 +366,100 @@ export class AdminService {
     }
 
     return formatBookingDTO(updated);
+  }
+
+  async getPendingHotels() {
+    return await prisma.hotel.findMany({
+      where: { status: HotelStatus.PENDING_APPROVAL },
+      include: {
+        owner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        rooms: {
+          orderBy: { pricePerNight: "asc" },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async updateHotelStatus(
+    hotelId: string,
+    status: "APPROVED" | "REJECTED" | "PAUSED",
+    rejectionReason?: string,
+  ) {
+    const hotel = await prisma.hotel.findUnique({
+      where: { id: hotelId },
+    });
+
+    if (!hotel) {
+      throw new NotFoundError("Hotel não encontrado.");
+    }
+
+    const updated = await prisma.hotel.update({
+      where: { id: hotelId },
+      data: {
+        status,
+        rejectionReason: status === "REJECTED" ? (rejectionReason ?? null) : null,
+      },
+      include: {
+        owner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        rooms: true,
+      },
+    });
+
+    if (updated.ownerId) {
+      try {
+        const statusMessages: Record<
+          "APPROVED" | "REJECTED" | "PAUSED",
+          { title: string; message: string }
+        > = {
+          APPROVED: {
+            title: "Hotel aprovado!",
+            message: `Seu estabelecimento "${updated.name}" foi aprovado e já está visível para reservas na Hoster.`,
+          },
+          REJECTED: {
+            title: "Anúncio de hotel não aprovado",
+            message: `O cadastro do estabelecimento "${updated.name}" foi rejeitado pela administração.${rejectionReason ? ` Motivo: ${rejectionReason}` : ""}`,
+          },
+          PAUSED: {
+            title: "Anúncio de hotel pausado",
+            message: `O estabelecimento "${updated.name}" foi pausado temporariamente pela administração.`,
+          },
+        };
+
+        const notif = statusMessages[status];
+
+        await notificationService.createUserNotification({
+          userId: updated.ownerId,
+          type: "SYSTEM_ANNOUNCEMENT",
+          title: notif.title,
+          message: notif.message,
+          actionUrl: "/anunciar",
+          metadata: {
+            hotelId: updated.id,
+            status,
+            ...(rejectionReason ? { rejectionReason } : {}),
+          },
+        });
+      } catch (err) {
+        logger.warn(
+          { err, hotelId: updated.id, ownerId: updated.ownerId },
+          "Aviso ao disparar notificação de alteração de status do hotel",
+        );
+      }
+    }
+
+    return updated;
   }
 }

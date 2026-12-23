@@ -10,6 +10,7 @@ import {
   adminCancelBookingSchema,
   adminIdParamSchema,
   auditQuerySchema,
+  updateHotelStatusSchema,
   updateSettingsSchema,
   updateUserRoleSchema,
 } from "../schemas/adminSchema";
@@ -53,6 +54,17 @@ router.post(
   validateRequest({ params: adminIdParamSchema, body: adminCancelBookingSchema }),
   (req, res, next) =>
     adminController.cancelBooking(req as AuthenticatedRequest, res, next),
+);
+
+router.get("/hotels/pending", (req, res, next) =>
+  adminController.getPendingHotels(req as AuthenticatedRequest, res, next),
+);
+
+router.patch(
+  "/hotels/:id/status",
+  validateRequest({ params: adminIdParamSchema, body: updateHotelStatusSchema }),
+  (req, res, next) =>
+    adminController.updateHotelStatus(req as AuthenticatedRequest, res, next),
 );
 
 export default router;

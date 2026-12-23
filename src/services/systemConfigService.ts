@@ -4,6 +4,7 @@ export const SYSTEM_CONFIG_KEYS = {
   PAYMENT_TTL_MINUTES: "PAYMENT_TTL_MINUTES",
   MIN_CANCELLATION_HOURS: "MIN_CANCELLATION_HOURS",
   SERVICE_FEE_PERCENTAGE: "SERVICE_FEE_PERCENTAGE",
+  AUTO_APPROVE_HOTELS: "AUTO_APPROVE_HOTELS",
 } as const;
 
 export type SystemConfigKey =
@@ -26,6 +27,10 @@ export const DEFAULT_CONFIG_VALUES: Record<
   SERVICE_FEE_PERCENTAGE: {
     value: 10,
     description: "Percentual da taxa de serviço aplicada às reservas",
+  },
+  AUTO_APPROVE_HOTELS: {
+    value: 0,
+    description: "Aprovação automática de novos hotéis cadastrados por hosts",
   },
 };
 
@@ -90,6 +95,17 @@ export class SystemConfigService {
       minCancellationNoticeMs: settings.minCancellationHours * 60 * 60 * 1000,
       serviceFeePercentage: settings.serviceFeePercentage,
     };
+  }
+
+  async isAutoApproveHotelsEnabled(): Promise<boolean> {
+    const row = await prisma.systemConfig.findUnique({
+      where: { key: SYSTEM_CONFIG_KEYS.AUTO_APPROVE_HOTELS },
+      select: { value: true },
+    });
+
+    if (!row) return false;
+    const normalized = row.value.trim().toLowerCase();
+    return normalized === "true" || normalized === "1";
   }
 
   async updateSettings(

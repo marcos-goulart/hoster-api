@@ -17,12 +17,16 @@ export const updateSettingsSchema = z
       .min(0, "serviceFeePercentage não pode ser negativo.")
       .max(100, "serviceFeePercentage não pode exceder 100.")
       .optional(),
+    autoApproveHotels: z.boolean().optional(),
+    maintenanceMode: z.boolean().optional(),
   })
   .refine(
     (data) =>
       data.paymentTtlMinutes !== undefined ||
       data.minCancellationHours !== undefined ||
-      data.serviceFeePercentage !== undefined,
+      data.serviceFeePercentage !== undefined ||
+      data.autoApproveHotels !== undefined ||
+      data.maintenanceMode !== undefined,
     {
       message: "Informe ao menos uma configuração para atualização.",
     },

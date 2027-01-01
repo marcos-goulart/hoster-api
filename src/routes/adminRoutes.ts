@@ -42,6 +42,13 @@ router.patch(
     adminController.updateSettings(req as AuthenticatedRequest, res, next),
 );
 
+router.put(
+  "/settings",
+  validateRequest({ body: updateSettingsSchema }),
+  (req, res, next) =>
+    adminController.updateSettings(req as AuthenticatedRequest, res, next),
+);
+
 router.patch(
   "/users/:id/role",
   validateRequest({ params: adminIdParamSchema, body: updateUserRoleSchema }),

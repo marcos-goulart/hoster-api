@@ -14,6 +14,7 @@ import { prisma } from "./config/prisma";
 import { logger } from "./utils/logger";
 import { SuggestionController } from "./controllers/suggestionController";
 import { UserController } from "./controllers/userController";
+import { systemConfigService } from "./services/systemConfigService";
 import {
   authMiddleware,
   AuthenticatedRequest,
@@ -108,6 +109,19 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/host", hostRoutes);
 
 // Rotas Auxiliares e de Autenticação
+app.get("/api/settings/public", async (_req, res, next) => {
+  try {
+    const settings = await systemConfigService.getPublicSettings();
+    res.status(200).json({
+      success: true,
+      maintenanceMode: settings.maintenanceMode,
+      data: settings,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/searchSuggestions", (req, res, next) =>
   suggestionController.getSuggestions(req, res, next),
 );

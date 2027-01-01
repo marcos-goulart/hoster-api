@@ -234,6 +234,8 @@ export class AdminService {
           name: true,
           city: true,
           state: true,
+          status: true,
+          rejectionReason: true,
           ratingScore: true,
           reviewCount: true,
           createdAt: true,

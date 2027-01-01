@@ -15,6 +15,8 @@ describe("Admin API & SystemConfig (Integration, RBAC & Dynamic Rules)", () => {
     paymentTtlMinutes: number;
     minCancellationHours: number;
     serviceFeePercentage: number;
+    autoApproveHotels: boolean;
+    maintenanceMode: boolean;
   };
 
   beforeAll(async () => {
@@ -267,11 +269,63 @@ describe("Admin API & SystemConfig (Integration, RBAC & Dynamic Rules)", () => {
       .get(`/api/admin/audit?q=${hotelTestId}`)
       .set("Authorization", "Bearer token-admin-test-root");
     expect(byHotelId.status).toBe(200);
-    expect(
-      (byHotelId.body.data.hotels as Array<{ id: string }>).some(
-        (h) => h.id === hotelTestId,
-      ),
-    ).toBe(true);
+    const matchedHotel = (
+      byHotelId.body.data.hotels as Array<{
+        id: string;
+        status?: string;
+        rejectionReason?: string | null;
+      }>
+    ).find((h) => h.id === hotelTestId);
+    expect(matchedHotel).toBeDefined();
+    expect(matchedHotel?.status).toBe("APPROVED");
+    expect(matchedHotel).toHaveProperty("rejectionReason");
+  });
+
+  it("GET/PATCH/PUT /api/admin/settings e GET /api/settings/public - deve gerenciar AUTO_APPROVE_HOTELS e MAINTENANCE_MODE", async () => {
+    const initialGet = await request(app)
+      .get("/api/admin/settings")
+      .set("Authorization", "Bearer token-admin-test-root");
+    expect(initialGet.status).toBe(200);
+    expect(typeof initialGet.body.data.autoApproveHotels).toBe("boolean");
+    expect(typeof initialGet.body.data.maintenanceMode).toBe("boolean");
+
+    const updateRes = await request(app)
+      .put("/api/admin/settings")
+      .set("Authorization", "Bearer token-admin-test-root")
+      .send({
+        autoApproveHotels: true,
+        maintenanceMode: true,
+      });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.data.autoApproveHotels).toBe(true);
+    expect(updateRes.body.data.maintenanceMode).toBe(true);
+
+    const publicRes = await request(app).get("/api/settings/public");
+    expect(publicRes.status).toBe(200);
+    expect(publicRes.body.maintenanceMode).toBe(true);
+    expect(publicRes.body.data.maintenanceMode).toBe(true);
+
+    // Garante que rotas admin continuam funcionando mesmo em modo manutenção
+    const adminDash = await request(app)
+      .get("/api/admin/dashboard")
+      .set("Authorization", "Bearer token-admin-test-root");
+    expect(adminDash.status).toBe(200);
+
+    // Restaura flags para false
+    const resetRes = await request(app)
+      .patch("/api/admin/settings")
+      .set("Authorization", "Bearer token-admin-test-root")
+      .send({
+        autoApproveHotels: false,
+        maintenanceMode: false,
+      });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.data.autoApproveHotels).toBe(false);
+    expect(resetRes.body.data.maintenanceMode).toBe(false);
+
+    const publicAfterReset = await request(app).get("/api/settings/public");
+    expect(publicAfterReset.status).toBe(200);
+    expect(publicAfterReset.body.maintenanceMode).toBe(false);
   });
 
   it("PATCH /api/admin/users/:id/role - deve alterar papel por ADMIN e bloquear auto-rebaixamento (400)", async () => {
